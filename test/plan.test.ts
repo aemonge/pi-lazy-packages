@@ -121,6 +121,21 @@ test("entry discovery matches pi's resource loader", () => {
   );
 });
 
+test("a directory lists one level deep; subdirectories are only resolved, like pi", () => {
+  const source = "npm:nested-no-index";
+  assert.deepEqual(resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source] }, AGENT), {
+    load: [{ source, dir: dir("nested-no-index"), entries: [dir("nested-no-index/ext/keep.ts")] }],
+    skip: [],
+  });
+});
+
+test("a symbolic link is followed and classified by its target, like pi", () => {
+  const source = "npm:symlink-file";
+  const plan = resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source] }, AGENT);
+  assert.deepEqual(plan.skip, []);
+  assert.deepEqual(plan.load[0].entries.sort(), [dir("symlink-file/ext/link.ts"), dir("symlink-file/ext/real.js")]);
+});
+
 test("pi.extensions: [] is declared, so the conventional extensions dir is not used", () => {
   const source = "npm:empty-extensions-dir";
   assert.deepEqual(resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source] }, AGENT), {

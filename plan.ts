@@ -93,26 +93,46 @@ function collect(path: string): string[] {
   return stat.isDirectory() ? autoDir(path) : [];
 }
 
+// pi's collectAutoExtensionEntries: a subdirectory is only resolved (nested manifest / index), never listed.
 function autoDir(dir: string): string[] {
-  let declared: string[] = [];
-  try {
-    const ext: unknown = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))?.pi?.extensions;
-    if (Array.isArray(ext)) {
-      declared = ext.filter((e) => typeof e === "string").flatMap((e) => collect(resolve(dir, e)));
-    }
-  } catch {
-    // no readable package.json: fall through to index / directory discovery
-  }
-  if (declared.length > 0) return [...new Set(declared)];
-  for (const index of ["index.ts", "index.js"]) {
-    if (existsSync(join(dir, index))) return [join(dir, index)];
-  }
+  const resolved = resolveEntries(dir);
+  if (resolved) return resolved;
   const entries: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
     const path = join(dir, entry.name);
-    if (entry.isFile() && (entry.name.endsWith(".ts") || entry.name.endsWith(".js"))) entries.push(path);
-    else if (entry.isDirectory()) entries.push(...autoDir(path));
+    let isDir = entry.isDirectory();
+    let isFile = entry.isFile();
+    if (entry.isSymbolicLink()) {
+      // Dirent types describe the link itself; pi classifies a link by its target and drops a broken one.
+      try {
+        const stat = statSync(path);
+        isDir = stat.isDirectory();
+        isFile = stat.isFile();
+      } catch {
+        continue;
+      }
+    }
+    if (isFile && (entry.name.endsWith(".ts") || entry.name.endsWith(".js"))) entries.push(path);
+    else if (isDir) entries.push(...(resolveEntries(path) ?? []));
   }
   return [...new Set(entries)];
+}
+
+function resolveEntries(dir: string): string[] | null {
+  let ext: unknown;
+  try {
+    ext = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))?.pi?.extensions;
+  } catch {
+    // no readable package.json: fall through to index / directory discovery
+  }
+  // Validated like pi's readPiManifest: a mixed array is not a manifest, so fall through.
+  if (Array.isArray(ext) && ext.every((e) => typeof e === "string") && ext.length > 0) {
+    const entries = ext.map((e) => resolve(dir, e)).filter((path) => existsSync(path));
+    if (entries.length > 0) return entries;
+  }
+  for (const index of ["index.ts", "index.js"]) {
+    if (existsSync(join(dir, index))) return [join(dir, index)];
+  }
+  return null;
 }
