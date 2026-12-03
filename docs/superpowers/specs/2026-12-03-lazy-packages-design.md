@@ -5,7 +5,7 @@ Status: in progress
 ## Intent
 
 Opt-in lazy loading of pi package extensions. A package marked lazy keeps its skills, prompts and
-themes loaded eagerly, but its extension module loads **after the TUI is up** (from `session_start`),
+themes (handed to pi natively via `resources_discover`, step 2b), but its extension module loads **after the TUI is up** (from `session_start`),
 and the **first agent turn waits** for that load. Default: nothing is lazy — zero behavior change
 until a package is listed in `lazyPackages`.
 
@@ -39,6 +39,7 @@ Non-goals (v1)
 - CLI flags of lazy packages (`--no-lens`, `--no-lsp`, …): pi parses argv before `session_start`, so a lazy
   package's flags do not exist for that process (`Unknown option`, exit 1). Config-file equivalents still work.
   Accepted by aemonge 2026-12-03 until pi offers a late flag path.
+- Keyboard shortcuts of lazy packages: inert while the load runs (pi binds them right after `session_start` resolves).
 - Non-POSIX paths.
 
 Anti-goals
@@ -49,30 +50,31 @@ Anti-goals
 
 ## Configuration
 
-`~/.pi/agent/settings.json`:
+`~/.pi/agent/settings.json` — two disjoint lists:
 
 ```json
 {
-  "packages": [
-    { "source": "npm:pi-lens", "extensions": [] },
-    { "source": "npm:pi-transcript-ui", "extensions": [] },
-    { "source": "npm:pi-subagents", "extensions": [] }
-  ],
+  "packages": ["../../projects/pi-lazy-packages"],
   "lazyPackages": ["npm:pi-lens", "npm:pi-transcript-ui", "npm:pi-subagents"]
 }
 ```
 
-- The object form with `"extensions": []` is pi's documented way to keep a package's skills while
-  skipping its extension eagerly (`docs/packages.md` → "Select package resources").
-- `lazyPackages` is the explicit intent; `"extensions": []` alone can legitimately mean "skills only".
+- `packages` stays as-is (string `npm:<name>` entries); it only needs the loader's path.
+- `lazyPackages` is the loader's only requirement. A lazy package is not declared in `packages`, so pi
+  imports nothing from it eagerly; pi still keeps it installed because `~/.pi/agent/npm/package.json` lists it
+  (never `pi remove` a lazy package; update with `npm update <name> --cwd ~/.pi/agent/npm`).
+- Disjoint: the same source in both lists (string or object form in `packages`) → notify + skip, which avoids a
+  double load.
 
 Consistency guard, evaluated at `session_start`:
 
 | Case | Action |
 |---|---|
-| Listed in `lazyPackages`, still eager (string form or object without `"extensions": []`) | notify + skip — avoids a double load |
-| Listed, but not installed / not in `packages` | notify + skip |
+| Listed in `lazyPackages` and in `packages` | notify + skip — `also in packages (remove it there or here)` |
+| Listed, but not installed (no `npm/node_modules/<name>/package.json`) | notify + skip |
 | Package has no extension entry (no `pi.extensions`, no `extensions/`) | notify + skip |
+
+Also skipped with a warning: non-string entries, non-`npm:` sources, a second listing of the same source.
 
 S5 (answered 2026-12-03): unknown keys survive parsing and `pi.getSettings()`, but `pi config` collapses an
 object entry to a bare string when no resource key remains (`config-selector.js:500-503`), dropping them.
@@ -84,10 +86,11 @@ The explicit list stays.
    that never start a session).
 2. **`session_start`** (any `reason`; each runtime instance loads once — `/reload` rebuilds the
    runtime and re-runs this):
-   - read `packages` and `lazyPackages` from `pi.getSettings()` (exists in 1.7.0; merged global + project);
+   - read `lazyPackages` from `pi.getSettings()` (exists in 1.7.0; merged global + project) — the only list that
+     decides what loads; `packages` is read only for the guard;
    - resolve `npm:<name>` → `<agentDir>/npm/node_modules/<name>` via `getAgentDir()` (strip a `@version` suffix);
-   - find extension entries, matching pi's resource loader: `package.json` → `pi.extensions` (skip `!`/`+`/`-`
-     entries; globs relative to the package root; a file is used as-is); a directory entry → its own
+   - find extension entries, matching pi's resource loader: `package.json` → `pi.extensions` (`+`/`-` entries dropped,
+     `!` entries exclude the paths they match; globs relative to the package root; a file is used as-is); a directory entry → its own
      `package.json` `pi.extensions` if set, else `index.ts` over `index.js`, else the direct `*.ts`/`*.js`
      files in readdir order and subdirectories by the same rule; no `pi.extensions` and no other declared
      resource → the conventional `extensions/` directory by the same rule; else nothing (guard above);
@@ -99,7 +102,11 @@ The explicit list stays.
    - the loader itself must stay a `.ts` file: pi's jiti transpiles it and rewrites its `import()` to jiti's
      importer (alias map, virtual modules, TS). A `type:module` `.js`/`.mjs` loader imports natively and fails
      on `.ts` entries and bare `@earendil-works/*` specifiers (spike-verified);
-   - one status line while loading (`ctx.ui.setStatus`), cleared when done.
+   - one status line while loading (`ctx.ui.setStatus`), cleared when done;
+   - **2b. `resources_discover`** (pi fires it once `session_start` resolves): return the skills, prompts and themes
+     of each planned package — pi loads them and rebuilds the system prompt. Same rule as pi per type: declared
+     paths that exist, else the conventional `skills/`, `prompts/`, `themes/` directory when the manifest declares
+     no field at all.
 3. **`before_agent_start`**: `await ready`. A no-op after the first load. Pi awaits this hook before
    a run starts, so the first Enter waits instead of firing without the lazy tools.
 4. **`session_shutdown`**: set a flag; no notifications after it. Nothing to close (modules cannot
@@ -149,6 +156,8 @@ PI_TIMING=1 pi --mode rpc --no-session </dev/null 2>&1 | grep -A40 'Startup Timi
 python3 scripts/pty-probe.py
 ```
 
+Plus, against the real config: RPC `{"type":"get_commands"}` lists a lazy package's skill (e.g. a pi-lens skill).
+
 Plus, in a live session: first turn after a gated load has `subagent` and `lens_diagnostics` active;
 no guard warnings; `pi-lens` skills still listed.
 
@@ -172,5 +181,5 @@ no guard warnings; `pi-lens` skills still listed.
 - Entry resolution rules are pinned in How it works; `test/` pins them with fixture packages.
 - Status line: key `lazy-packages`, text `loading <names>…`, cleared when done; shown only when something loads.
 - Notifications: one warning per skipped entry (`<source>: <reason>`), one error per failed import, factory or
-  replayed handler; nothing after `session_shutdown`.
+  replayed handler, one info note after the last entry (`lazy packages loaded: <names>`); nothing after `session_shutdown`.
 - Loading stays sequential: imports are CPU-bound on one thread; no wall-clock gain measured to justify parallel.

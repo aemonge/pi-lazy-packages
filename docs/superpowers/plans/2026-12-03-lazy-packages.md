@@ -37,7 +37,7 @@ Status: in progress
 
 **Files:** Modify `docs/superpowers/specs/2026-12-03-lazy-packages-design.md:1`
 
-- [ ] **Step 1:** Change line 1 to `Status: in progress` and commit `docs: mark lazy-packages design in progress`.
+- [x] **Step 1:** Change line 1 to `Status: in progress` and commit `docs: mark lazy-packages design in progress`.
 
 ### Task 1: `plan.ts` — resolve what to load
 
@@ -56,7 +56,7 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
 Reason strings, exact: `not a string`, `not in packages`, `unsupported source (only npm:)`,
 `still eager (set "extensions": [])`, `already listed`, `not installed`, `no extension entry`.
 
-- [ ] **Step 1: Create the fixture tree** under `test/fixtures/agent/npm/node_modules/` (each `package.json` has `"name"` and the listed `pi` field):
+- [x] **Step 1: Create the fixture tree** under `test/fixtures/agent/npm/node_modules/` (each `package.json` has `"name"` and the listed `pi` field):
 
 | fixture | package.json `pi` | files | expected entries (relative to the fixture dir) |
 |---|---|---|---|
@@ -75,7 +75,7 @@ Reason strings, exact: `not a string`, `not in packages`, `unsupported source (o
 
   **1b. Loading fixtures** (ESM, erasable syntax; log through `(globalThis as any).__lazyLog`): `alpha/index.ts` default-exports `(pi) => { log("alpha:factory"); pi.on("session_start", (ev, ctx) => log(`alpha:start:${ev.reason}:${ctx === (globalThis as any).__lazyCtx}`)); pi.on("input", () => {}); pi.registerTool({ name: "alpha_tool" }) }`; `beta/index.js` is the same in JavaScript with `beta` labels and no `input` handler.
 
-- [ ] **Step 2: Write the failing tests** in `test/plan.test.ts` (`AGENT = join(import.meta.dirname, "fixtures/agent")`, `dir = (n) => join(AGENT, "npm/node_modules", n)`, compare entry lists with `.sort()` on both sides since directory discovery follows readdir order):
+- [x] **Step 2: Write the failing tests** in `test/plan.test.ts` (`AGENT = join(import.meta.dirname, "fixtures/agent")`, `dir = (n) => join(AGENT, "npm/node_modules", n)`, compare entry lists with `.sort()` on both sides since directory discovery follows readdir order):
   - "absent or empty lazyPackages → empty plan": `{}` and `{ packages: ["npm:alpha"], lazyPackages: [] }` → `{ load: [], skip: [] }`.
   - "string-form package is still eager": `{ packages: ["npm:manifest-file"], lazyPackages: ["npm:manifest-file"] }` → `load: []`, `skip: [{ source: "npm:manifest-file", reason: "still eager (set \"extensions\": [])" }]`.
   - "object form with extensions [] loads the manifest file entry": `{ packages: [{ source: "npm:manifest-file", extensions: [] }], lazyPackages: ["npm:manifest-file"] }` → `load: [{ source: "npm:manifest-file", dir: dir("manifest-file"), entries: [dir("manifest-file/index.ts")] }]`, `skip: []`.
@@ -89,16 +89,16 @@ Reason strings, exact: `not a string`, `not in packages`, `unsupported source (o
   - "non-string entries": `lazyPackages: [42]` → `{ source: "42", reason: "not a string" }`.
   - "entry discovery matches pi's resource loader": for `manifest-dir-index`, `manifest-dir-flat`, `manifest-glob`, `dir-manifest`, `conventional` assert the sorted relative entries from the table.
 
-- [ ] **Step 3: Run** `node --test test/plan.test.ts` — Expected: FAIL, `Cannot find module` / `plan.ts`.
-- [ ] **Step 4: Implement `resolveLazyPlan`** in `plan.ts`:
+- [x] **Step 3: Run** `node --test test/plan.test.ts` — Expected: FAIL, `Cannot find module` / `plan.ts`.
+- [x] **Step 4: Implement `resolveLazyPlan`** in `plan.ts`:
   - `lazyPackages` not an array → `{ load: [], skip: [] }`. Iterate its values in order; non-strings → `not a string` (source `String(value)`); already seen → `already listed`.
   - Find the `packages` entry (string equal to the source, or object with `source === source`). Missing → `not in packages`. Source not starting with `npm:` → `unsupported source`. Entry is a string, or object whose `extensions` is not an empty array → `still eager`.
   - `name = source.slice(4)`; if `name.lastIndexOf("@") > 0` drop from that `@`. `dir = join(agentDir, "npm", "node_modules", name)`. No readable `package.json` → `not installed`.
   - `findEntries(dir)`: `manifest = pkg.pi ?? {}`; `declared = ["extensions","skills","prompts","themes"].some(k => Array.isArray(manifest[k]) && manifest[k].length > 0)`. If `manifest.extensions` is a non-empty array: keep string entries not starting with `!`, `+`, `-`; expand each with `globSync(entry, { cwd: dir })` and collect. Else if `!declared` and `dir/extensions` exists: collect that directory. Else `[]`.
   - `collect(path)`: file → `[path]` (any extension); directory → `autoDir(path)`: its own `package.json` `pi.extensions` (non-empty string array, each resolved and collected, missing paths dropped) → else `index.ts` → else `index.js` → else `readdirSync(withFileTypes)` in order, skipping names starting with `.` and `node_modules`: `.ts`/`.js` files kept, subdirectories via `autoDir`. Dedupe, keep first-seen order.
   - Empty entries → `no extension entry`; else push `{ source, dir, entries }`. `shortcut: no .gitignore awareness and no node_modules exclusion inside globs, upgrade if a package relies on either.`
-- [ ] **Step 5: Run** `npm test && npm run typecheck` — Expected: PASS, 12 tests.
-- [ ] **Step 6: Commit** `feat: resolve the lazy package plan from settings`.
+- [x] **Step 5: Run** `npm test && npm run typecheck` — Expected: PASS, 12 tests.
+- [x] **Step 6: Commit** `feat: resolve the lazy package plan from settings`.
 
 ### Task 2: `load.ts` — load entries and replay `session_start`
 
@@ -113,8 +113,8 @@ export async function loadLazy(pi: ExtensionAPI, plan: LazyPlan, ev: SessionStar
 ```
 Never rejects. Types `ExtensionAPI`, `SessionStartEvent`, `ExtensionContext` from `@earendil-works/pi-coding-agent` (if a type is not exported from the root, derive it from `ExtensionAPI["on"]`'s parameters).
 
-- [ ] **Step 1: Write the fixture modules** (ESM, erasable syntax): `throws/index.ts` default export throws `new Error("boom")`; `badstart/index.ts` factory registers a `session_start` handler that throws `new Error("late boom")`; `noexport/index.ts`: `export const x = 1;`.
-- [ ] **Step 2: Write the failing tests** in `test/loading.test.ts`. Harness: `fakePi()` = `{ on(event, h) { (handlers[event] ||= []).push(h); return () => {} }, registerTool(t) { tools.push(t.name) } }`; `fakeCtx()` records `setStatus(key, text)` pairs and `notify(message, type)` pairs; `pkg(name, entries)` builds a `LazyPackage` with `entries` as absolute fixture paths; `ev = { type: "session_start", reason: "startup" }`; reset `__lazyLog` per test.
+- [x] **Step 1: Write the fixture modules** (ESM, erasable syntax): `throws/index.ts` default export throws `new Error("boom")`; `badstart/index.ts` factory registers a `session_start` handler that throws `new Error("late boom")`; `noexport/index.ts`: `export const x = 1;`.
+- [x] **Step 2: Write the failing tests** in `test/loading.test.ts`. Harness: `fakePi()` = `{ on(event, h) { (handlers[event] ||= []).push(h); return () => {} }, registerTool(t) { tools.push(t.name) } }`; `fakeCtx()` records `setStatus(key, text)` pairs and `notify(message, type)` pairs; `pkg(name, entries)` builds a `LazyPackage` with `entries` as absolute fixture paths; `ev = { type: "session_start", reason: "startup" }`; reset `__lazyLog` per test.
   - "empty plan makes no UI calls": `load: [], skip: []` → no statuses, no notes.
   - "skips are warned before anything loads": one skip + `alpha` → first note is `{ message: "npm:x: no extension entry", type: "warning" }`, `alpha` loaded after.
   - "loads in order and replays session_start with the loader's event and ctx": `[alpha, beta]` → `__lazyLog` equals `["alpha:factory", "alpha:start:startup:true", "beta:factory", "beta:start:startup:true"]` (`__lazyCtx` set to the ctx passed in); statuses equal `[["lazy-packages", "loading alpha, beta…"], ["lazy-packages", undefined]]`.
@@ -124,15 +124,15 @@ Never rejects. Types `ExtensionAPI`, `SessionStartEvent`, `ExtensionContext` fro
   - "replayed handler throw is reported, not fatal": `[badstart, alpha]` → error note containing `late boom`, `alpha` loaded.
   - "no default export": `[noexport]` → error note containing `no default export`.
   - "shutdown mid-load stops silently": `isShutdown = () => __lazyLog.includes("alpha:factory")` with `[alpha, beta]` and no skips → `beta` never loaded, `notes` empty, statuses end with `["lazy-packages", undefined]`.
-- [ ] **Step 3: Run** `node --test test/loading.test.ts` — Expected: FAIL, `Cannot find module` / `load.ts`.
-- [ ] **Step 4: Implement `loadLazy`** in `load.ts`:
+- [x] **Step 3: Run** `node --test test/loading.test.ts` — Expected: FAIL, `Cannot find module` / `load.ts`.
+- [x] **Step 4: Implement `loadLazy`** in `load.ts`:
   - `notify = (message, type) => { if (!isShutdown()) ctx.ui.notify(message, type) }`.
   - For each `plan.skip` in order: `notify(`${source}: ${reason}`, "warning")`. If `plan.load` is empty → return.
   - `ctx.ui.setStatus("lazy-packages", `loading ${names.join(", ")}…`)` with `names` = sources without the `npm:` prefix; clear with `ctx.ui.setStatus("lazy-packages", undefined)` in `finally`.
   - For each package, each entry (listed order): `if (isShutdown()) return;` then `try`: `const mod = await import(entry)`; `typeof mod.default !== "function"` → `notify(`${source}: ${entry} has no default export`, "error")`; else `const deferred = []`, `await mod.default(lateApi(pi, deferred))`, then for each recorded handler `try { await handler(ev, ctx) } catch (e) { notify(`${source}: ${entry}: ${message(e)}`, "error") }`. Outer `catch (e)` → `notify(`${source}: ${entry}: ${message(e)}`, "error")` and continue. `message(e) = e instanceof Error ? e.message : String(e)`.
   - `lateApi(pi, deferred)`: `new Proxy(pi, { get(target, prop) { if (prop === "on") return (event, handler) => { if (event === "session_start") deferred.push(handler); return target.on(event, handler) }; const v = target[prop]; return typeof v === "function" ? v.bind(target) : v } })`. One-line comment: why the replay exists (pi snapshots handlers before an emission).
-- [ ] **Step 5: Run** `npm test && npm run typecheck` — Expected: PASS, 21 tests.
-- [ ] **Step 6: Commit** `feat: load lazy entries and replay their session_start handlers`.
+- [x] **Step 5: Run** `npm test && npm run typecheck` — Expected: PASS, 21 tests.
+- [x] **Step 6: Commit** `feat: load lazy entries and replay their session_start handlers`.
 
 ### Task 3: `index.ts` wiring and the default no-op
 
@@ -142,18 +142,18 @@ Never rejects. Types `ExtensionAPI`, `SessionStartEvent`, `ExtensionContext` fro
 
 **Interfaces:** Consumes Task 1 and 2. Produces the default export `(pi: ExtensionAPI) => void` registering `session_start`, `before_agent_start`, `session_shutdown`.
 
-- [ ] **Step 1: Write the failing tests** in `test/load.test.ts` (keep the existing factory test). Harness: `wire(settings)` returns `{ pi, handlers, ctx }` where `pi.on` records handlers, `pi.getSettings = () => settings`; `ctx.ui` records statuses and notes.
+- [x] **Step 1: Write the failing tests** in `test/load.test.ts` (keep the existing factory test). Harness: `wire(settings)` returns `{ pi, handlers, ctx }` where `pi.on` records handlers, `pi.getSettings = () => settings`; `ctx.ui` records statuses and notes.
   - "loader entry stays .ts": every `JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"))).pi.extensions` entry ends with `.ts` (comment: jiti rewrites `import()` only inside modules it transpiles).
   - "without lazyPackages the hooks are a no-op": `wire({})` → `await handlers.session_start[0](ev, ctx)` resolves; `ctx.ui` has no statuses and no notes; `await handlers.before_agent_start[0](ev, ctx)` resolves.
   - "end to end against the fixture agent dir": set `process.env.PI_CODING_AGENT_DIR = AGENT` (restore in `finally`); `wire({ packages: [{ source: "npm:alpha", extensions: [] }, { source: "npm:beta", extensions: [] }, "npm:manifest-file" ], lazyPackages: ["npm:alpha", "npm:beta", "npm:manifest-file"] })` → after `session_start`: `__lazyLog` equals `["alpha:factory", "alpha:start:startup:true", "beta:factory", "beta:start:startup:true"]`, notes equal `[{ message: "npm:manifest-file: still eager (set \"extensions\": [])", type: "warning" }]`, statuses end cleared, `handlers.input.length === 1`.
   - "session_shutdown before start loads nothing": call `handlers.session_shutdown[0]({ type: "session_shutdown", reason: "quit" })` first, then `session_start` → `__lazyLog` empty, notes empty.
-- [ ] **Step 2: Run** `npm test` — Expected: the three new tests FAIL.
-- [ ] **Step 3: Rewrite `index.ts`**: top comment (design path; must stay `.ts` — jiti); `import { getAgentDir } from "@earendil-works/pi-coding-agent"` plus `import type { ExtensionAPI }`; `import { resolveLazyPlan } from "./plan.ts"`; `import { loadLazy } from "./load.ts"`. Body: `let ready: Promise<void> | undefined; let shutdown = false;` — `pi.on("session_start", (ev, ctx) => (ready = loadLazy(pi, resolveLazyPlan(pi.getSettings(), getAgentDir()), ev, ctx, () => shutdown)))`; `pi.on("before_agent_start", async () => { await ready })`; `pi.on("session_shutdown", () => { shutdown = true })`. Comment on `session_start`: settings are read once per runtime; `/reload` rebuilds the runtime and runs this again.
-- [ ] **Step 4: Run** `npm test && npm run typecheck` — Expected: PASS, 26 tests.
-- [ ] **Step 5: Smoke** from the repo: `pi --mode rpc --no-session --no-extensions -e "$PWD/index.ts" </dev/null` — Expected: exit 0, stderr free of `pi-lazy-packages` warnings.
-- [ ] **Step 6: Commit** `feat: load lazy packages after session_start and gate the first turn`.
+- [x] **Step 2: Run** `npm test` — Expected: the three new tests FAIL.
+- [x] **Step 3: Rewrite `index.ts`**: top comment (design path; must stay `.ts` — jiti); `import { getAgentDir } from "@earendil-works/pi-coding-agent"` plus `import type { ExtensionAPI }`; `import { resolveLazyPlan } from "./plan.ts"`; `import { loadLazy } from "./load.ts"`. Body: `let ready: Promise<void> | undefined; let shutdown = false;` — `pi.on("session_start", (ev, ctx) => (ready = loadLazy(pi, resolveLazyPlan(pi.getSettings(), getAgentDir()), ev, ctx, () => shutdown)))`; `pi.on("before_agent_start", async () => { await ready })`; `pi.on("session_shutdown", () => { shutdown = true })`. Comment on `session_start`: settings are read once per runtime; `/reload` rebuilds the runtime and runs this again.
+- [x] **Step 4: Run** `npm test && npm run typecheck` — Expected: PASS, 26 tests.
+- [x] **Step 5: Smoke** from the repo: `pi --mode rpc --no-session --no-extensions -e "$PWD/index.ts" </dev/null` — Expected: exit 0, stderr free of `pi-lazy-packages` warnings.
+- [x] **Step 6: Commit** `feat: load lazy packages after session_start and gate the first turn`.
 
-### Task 4: README
+### Task 4: README — superseded by Task 7 (the object form is gone)
 
 **Files:** Modify `README.md`
 
@@ -179,27 +179,39 @@ fixture tree to a temp dir (Tasks 2/3), end-to-end test is `.js`-only (Task 3).
 **Interfaces:** Produces `LazyPackage = { source; dir; entries: string[]; resources: { skills: string[]; prompts: string[]; themes: string[] } }`.
 Reason strings: `not a string`, `unsupported source (only npm:)`, `also in packages (remove it there or here)`, `already listed`, `not installed`, `no extension entry`.
 
-- [ ] Tests first: (a) `lazyPackages: ["npm:beta"]` with `packages: []` → loads (the old `not in packages` test is replaced); (b) same source in both lists (string or object form) → skipped `also in packages (remove it there or here)`; (c) fixture `with-resources` (`pi.skills: ["./skills"]`, `pi.prompts: ["./prompts/review.md"]`, `pi.themes: ["!./themes/dark.json"]`, files `skills/s/SKILL.md`, `prompts/review.md`, `themes/dark.json`, `themes/light.json`) → `resources.skills = [<root>/skills]`, `prompts = [<root>/prompts/review.md]`, `themes = []` (manifest declares themes, so no conventional fallback); (d) fixture `conventional` gains `skills/c/SKILL.md` → `resources.skills = [<root>/skills]`; (e) `skills-only` (declares `skills`) → `resources.skills` = its declared path, prompts/themes empty.
-- [ ] Implement: drop the `packages` membership requirement; skip when the source appears in `packages` in either form. `resources` follows pi's rule per type: a validated manifest field present → its string entries resolved against the root and kept when they exist (entries starting with `!` or `-` dropped, a leading `+` stripped); when the manifest declares no field at all → the conventional `skills/`, `prompts/`, `themes/` directories that exist; otherwise empty. Watch (a)–(e) fail, then pass.
-- [ ] `npm run typecheck && npm test` → 33 tests, 0 fail. Commit `feat: lazy packages live outside packages and keep their native resources`.
+- [x] Tests first: (a) `lazyPackages: ["npm:beta"]` with `packages: []` → loads (the old `not in packages` test is replaced); (b) same source in both lists (string or object form) → skipped `also in packages (remove it there or here)`; (c) fixture `with-resources` (`pi.skills: ["./skills"]`, `pi.prompts: ["./prompts/review.md"]`, `pi.themes: ["!./themes/dark.json"]`, files `skills/s/SKILL.md`, `prompts/review.md`, `themes/dark.json`, `themes/light.json`) → `resources.skills = [<root>/skills]`, `prompts = [<root>/prompts/review.md]`, `themes = []` (manifest declares themes, so no conventional fallback); (d) fixture `conventional` gains `skills/c/SKILL.md` → `resources.skills = [<root>/skills]`; (e) `skills-only` (declares `skills`) → `resources.skills` = its declared path, prompts/themes empty.
+- [x] Implement: drop the `packages` membership requirement; skip when the source appears in `packages` in either form. `resources` follows pi's rule per type: a validated manifest field present → its string entries resolved against the root and kept when they exist (entries starting with `!` or `-` dropped, a leading `+` stripped); when the manifest declares no field at all → the conventional `skills/`, `prompts/`, `themes/` directories that exist; otherwise empty. Watch (a)–(e) fail, then pass.
+- [x] `npm run typecheck && npm test` → 33 tests, 0 fail. Commit `feat: lazy packages live outside packages and keep their native resources`.
 
 ### Task 6: `index.ts` + `load.ts` — `resources_discover` and the loaded notification
 
 **Files:** Modify `index.ts`, `load.ts`, `test/load.test.ts`, `test/loading.test.ts`; fixture `beta` gains `"skills": ["./skills"]` and `skills/b/SKILL.md`.
 
-- [ ] Tests first: `test/load.test.ts` — after `session_start`, the `resources_discover` handler returns `{ skillPaths: [<beta copy>/skills], promptPaths: [], themePaths: [] }`; with no `lazyPackages` it returns empty arrays; the end-to-end notes become `[{ 'npm:manifest-file: still eager (set "extensions": [])', warning }, { 'lazy packages loaded: beta', info }]`. `test/loading.test.ts` — "loaded notification after the last entry": notes end with `{ message: 'lazy packages loaded: alpha, beta', type: 'info' }`; empty plan → no notification; shutdown mid-load → no notification.
-- [ ] Implement: `index.ts` keeps the plan from `session_start` in a closure and registers `pi.on("resources_discover", () => ({ skillPaths, promptPaths, themePaths }))` from `plan.load` (flattened, deduped; empty arrays when nothing is planned). `load.ts` ends with `notify(`lazy packages loaded: ${names.join(", ")}`, "info")` after the last entry, only when at least one package was planned and not shut down.
-- [ ] `npm run typecheck && npm test` → 36 tests, 0 fail; smoke command exit 0. Commit `feat: hand lazy packages' skills, prompts and themes to pi and announce the load`.
+- [x] Tests first: `test/load.test.ts` — after `session_start`, the `resources_discover` handler returns `{ skillPaths: [<beta copy>/skills], promptPaths: [], themePaths: [] }`; with no `lazyPackages` it returns empty arrays; the end-to-end notes become `[{ 'npm:manifest-file: still eager (set "extensions": [])', warning }, { 'lazy packages loaded: beta', info }]`. `test/loading.test.ts` — "loaded notification after the last entry": notes end with `{ message: 'lazy packages loaded: alpha, beta', type: 'info' }`; empty plan → no notification; shutdown mid-load → no notification.
+- [x] Implement: `index.ts` keeps the plan from `session_start` in a closure and registers `pi.on("resources_discover", () => ({ skillPaths, promptPaths, themePaths }))` from `plan.load` (flattened, deduped; empty arrays when nothing is planned). `load.ts` ends with `notify(`lazy packages loaded: ${names.join(", ")}`, "info")` after the last entry, only when at least one package was planned and not shut down.
+- [x] `npm run typecheck && npm test` → 36 tests, 0 fail; smoke command exit 0. Commit `feat: hand lazy packages' skills, prompts and themes to pi and announce the load`.
 
 ### Task 7: docs
 
 **Files:** Modify `README.md`, `.gitignore`, the spec's Configuration / How it works / Non-goals / Verification sections, this plan's checkboxes.
 
-- [ ] README: Config (two disjoint lists, the five-line example), Known limits (CLI flags and keyboard shortcuts of lazy packages do not exist until `/reload`; tools/commands/errors are attributed to `pi-lazy-packages`; `pi config`/`pi update` do not see lazy packages, keep them installed; POSIX only; loader stays `.ts`), Verify (spec commands; pty on the host).
-- [ ] `.gitignore`: append `!test/fixtures/agent/npm/node_modules/` after `node_modules/`; prove with `git check-ignore -v test/fixtures/agent/npm/node_modules/alpha/index.ts` (no match).
-- [ ] Spec: Configuration shows the disjoint lists; How it works step 2 reads `lazyPackages` only, step 2b hands resources to pi via `resources_discover`; Non-goals gain the shortcut limit; Verification adds the RPC `get_commands` check for a lazy package's skill. Commit `docs: lazy packages as a disjoint list with native resources`.
+- [x] README: Config (two disjoint lists, the five-line example), Known limits (CLI flags and keyboard shortcuts of lazy packages do not exist until `/reload`; tools/commands/errors are attributed to `pi-lazy-packages`; `pi config`/`pi update` do not see lazy packages, keep them installed; POSIX only; loader stays `.ts`), Verify (spec commands; pty on the host).
+- [ ] `.gitignore`: append `!test/fixtures/agent/npm/node_modules/` after `node_modules/`; prove with `git check-ignore -v test/fixtures/agent/npm/node_modules/alpha/index.ts` (no match). Not done: `.gitignore` is a read-only bind mount inside Devbox; to append from the host: `!test/fixtures/agent/npm/node_modules/` after `node_modules/`.
+- [x] Spec: Configuration shows the disjoint lists; How it works step 2 reads `lazyPackages` only, step 2b hands resources to pi via `resources_discover`; Non-goals gain the shortcut limit; Verification adds the RPC `get_commands` check for a lazy package's skill. Commit `docs: lazy packages as a disjoint list with native resources`.
 
 ---
+
+## Rulings (execution)
+
+- Task 1: `!` entries are exclusion globs (pi's `applyPatterns`), not sources; `+`/`-` entries are dropped.
+- Task 1b: declared-resource rule matches pi — a validated field counts as declared even when empty, so `pi.extensions: []` never falls back to the conventional `extensions/` dir.
+- Task 1c: directory discovery matches pi — a subdirectory is only resolved (nested manifest / `index`), never listed; symlinks are resolved and classified by their target.
+- Tasks 2/3: tests copy the fixture tree to a temp dir because Node refuses to type-strip `.ts` under `node_modules`.
+- Task 3: the end-to-end test is `.js`-only (`npm:beta`).
+- Task 5: `!` entries inside a kept declared resource directory are dropped, not applied.
+- Task 5: edit boundary extended to two ripple edits (`resources` added to the `pkg()` fixtures in `test/load.test.ts` and `test/loading.test.ts`).
+- Task 6: fixture `beta` declares a skill (`"skills": ["./skills"]`); one `plan.test.ts` assertion updated.
+- Task 7: shortcut limit reworded to "inert while the load runs" — pi binds shortcuts after `session_start` resolves (`setupExtensionShortcuts` follows the awaited `session_start` emit).
 
 ## After the tasks (orchestrator, not a worker)
 
