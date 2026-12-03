@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { resolveLazyPlan } from "../plan.ts";
+
+const AGENT = join(import.meta.dirname, "fixtures/agent");
+const dir = (name: string) => join(AGENT, "npm", "node_modules", name);
+const STILL_EAGER = 'still eager (set "extensions": [])';
+
+test("absent or empty lazyPackages → empty plan", () => {
+  assert.deepEqual(resolveLazyPlan({}, AGENT), { load: [], skip: [] });
+  assert.deepEqual(resolveLazyPlan({ packages: ["npm:alpha"], lazyPackages: [] }, AGENT), { load: [], skip: [] });
+});
+
+test("string-form package is still eager", () => {
+  const source = "npm:manifest-file";
+  assert.deepEqual(resolveLazyPlan({ packages: [source], lazyPackages: [source] }, AGENT), {
+    load: [],
+    skip: [{ source, reason: STILL_EAGER }],
+  });
+});
+
+test("object form with extensions [] loads the manifest file entry", () => {
+  const source = "npm:manifest-file";
+  assert.deepEqual(resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source] }, AGENT), {
+    load: [{ source, dir: dir("manifest-file"), entries: [dir("manifest-file/index.ts")] }],
+    skip: [],
+  });
+});
+
+test("object form without extensions [] is still eager", () => {
+  const source = "npm:manifest-file";
+  for (const pkg of [{ source, extensions: ["./index.ts"] }, { source }]) {
+    assert.deepEqual(resolveLazyPlan({ packages: [pkg], lazyPackages: [source] }, AGENT), {
+      load: [],
+      skip: [{ source, reason: STILL_EAGER }],
+    });
+  }
+});
+
+test("not in packages", () => {
+  assert.deepEqual(resolveLazyPlan({ packages: [], lazyPackages: ["npm:alpha"] }, AGENT), {
+    load: [],
+    skip: [{ source: "npm:alpha", reason: "not in packages" }],
+  });
+});
+
+test("unsupported source", () => {
+  assert.deepEqual(resolveLazyPlan({ packages: ["git:github.com/x/y"], lazyPackages: ["git:github.com/x/y"] }, AGENT), {
+    load: [],
+    skip: [{ source: "git:github.com/x/y", reason: "unsupported source (only npm:)" }],
+  });
+});
+
+test("scoped name and @version suffix resolve to the package dir", () => {
+  const plan = resolveLazyPlan(
+    {
+      packages: [
+        { source: "npm:@scope/pkg@1.2.3", extensions: [] },
+        { source: "npm:plain@2.0.0", extensions: [] },
+      ],
+      lazyPackages: ["npm:@scope/pkg@1.2.3", "npm:plain@2.0.0"],
+    },
+    AGENT,
+  );
+  assert.deepEqual(plan.load.map((p) => p.dir), [dir("@scope/pkg"), dir("plain")]);
+  assert.deepEqual(plan.skip, []);
+});
+
+test("listed twice loads once", () => {
+  const source = "npm:alpha";
+  assert.deepEqual(resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source, source] }, AGENT), {
+    load: [{ source, dir: dir("alpha"), entries: [dir("alpha/index.ts")] }],
+    skip: [{ source, reason: "already listed" }],
+  });
+});
+
+test("not installed", () => {
+  const source = "npm:missing-dir";
+  assert.deepEqual(resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source] }, AGENT), {
+    load: [],
+    skip: [{ source, reason: "not installed" }],
+  });
+});
+
+test("no extension entry", () => {
+  for (const source of ["npm:skills-only", "npm:no-entry"]) {
+    assert.deepEqual(resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source] }, AGENT), {
+      load: [],
+      skip: [{ source, reason: "no extension entry" }],
+    });
+  }
+});
+
+test("non-string entries", () => {
+  assert.deepEqual(resolveLazyPlan({ packages: [], lazyPackages: [42] }, AGENT), {
+    load: [],
+    skip: [{ source: "42", reason: "not a string" }],
+  });
+});
+
+test("entry discovery matches pi's resource loader", () => {
+  const expected: Record<string, string[]> = {
+    "manifest-dir-index": ["src/index.ts"],
+    "manifest-dir-flat": ["ext/a.ts", "ext/b.js", "ext/sub/index.js"],
+    "manifest-glob": ["ext/one.ts", "ext/two.ts"],
+    "dir-manifest": ["ext/deep/first.ts"],
+    conventional: ["extensions/index.js"],
+  };
+  const plan = resolveLazyPlan(
+    {
+      packages: Object.keys(expected).map((source) => ({ source: `npm:${source}`, extensions: [] })),
+      lazyPackages: Object.keys(expected).map((source) => `npm:${source}`),
+    },
+    AGENT,
+  );
+  assert.deepEqual(plan.skip, []);
+  assert.deepEqual(
+    Object.fromEntries(plan.load.map((p) => [p.source.slice(4), p.entries.map((e) => e.slice(p.dir.length + 1)).sort()])),
+    expected,
+  );
+});
