@@ -1,0 +1,22 @@
+{
+  "name": "pi-lazy-packages",
+  "version": "0.0.1",
+  "description": "Opt-in lazy loading of pi package extensions: the prompt renders first, marked packages load after session_start.",
+  "type": "module",
+  "main": null,
+  "keywords": ["pi-package", "pi", "pi-coding-agent", "lazy-loading", "startup", "performance"],
+  "files": ["*.ts", "README.md"],
+  "pi": { "extensions": ["./index.ts"] },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "*" },
+  "peerDependenciesMeta": { "@earendil-works/pi-coding-agent": { "optional": true } },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": { "node": ">=22.19.0" }
+}
