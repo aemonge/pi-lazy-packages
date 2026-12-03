@@ -4,13 +4,19 @@ Opt-in lazy loading of pi package extensions. The prompt renders first; packages
 
 Design: `docs/superpowers/specs/2026-12-03-lazy-packages-design.md`.
 
+## Install
+
+    pi install npm:pi-lazy-packages
+
+(A local checkout path in `packages` works the same way while developing.)
+
 ## Config
 
 `~/.pi/agent/settings.json` — two disjoint lists:
 
 ```json
 {
-  "packages": ["../../projects/pi-lazy-packages"],
+  "packages": ["npm:pi-lazy-packages"],
   "lazyPackages": ["npm:pi-lens", "npm:pi-transcript-ui", "npm:pi-subagents"]
 }
 ```

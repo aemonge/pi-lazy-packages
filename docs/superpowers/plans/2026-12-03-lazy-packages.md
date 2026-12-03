@@ -1,4 +1,4 @@
-Status: in progress
+Status: implemented 2026-12-03
 
 # pi-lazy-packages Implementation Plan
 
