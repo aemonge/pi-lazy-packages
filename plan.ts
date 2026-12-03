@@ -1,7 +1,12 @@
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export type LazyPackage = { source: string; dir: string; entries: string[] };
+export type LazyPackage = {
+  source: string;
+  dir: string;
+  entries: string[];
+  resources: { skills: string[]; prompts: string[]; themes: string[] };
+};
 export type LazySkip = { source: string; reason: string };
 export type LazyPlan = { load: LazyPackage[]; skip: LazySkip[] };
 
@@ -23,22 +28,18 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
     }
     seen.add(source);
 
-    const entry = Array.isArray(settings.packages)
-      ? (settings.packages as unknown[]).find((p) =>
-          typeof p === "string" ? p === source : (p as { source?: unknown } | null)?.source === source,
-        )
-      : undefined;
-    if (entry === undefined) {
-      skip.push({ source, reason: "not in packages" });
+    // The lists are disjoint: a package pi imports eagerly must not be imported again here.
+    const alsoEager =
+      Array.isArray(settings.packages) &&
+      (settings.packages as unknown[]).some((p) =>
+        typeof p === "string" ? p === source : (p as { source?: unknown } | null)?.source === source,
+      );
+    if (alsoEager) {
+      skip.push({ source, reason: "also in packages (remove it there or here)" });
       continue;
     }
     if (!source.startsWith("npm:")) {
       skip.push({ source, reason: "unsupported source (only npm:)" });
-      continue;
-    }
-    const extensions = (entry as { extensions?: unknown } | null)?.extensions;
-    if (typeof entry === "string" || !Array.isArray(extensions) || extensions.length > 0) {
-      skip.push({ source, reason: 'still eager (set "extensions": [])' });
       continue;
     }
 
@@ -52,25 +53,39 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
       skip.push({ source, reason: "not installed" });
       continue;
     }
-    const entries = findEntries(dir, pkg?.pi);
+    const { entries, resources } = findResources(dir, pkg?.pi);
     if (entries.length === 0) {
       skip.push({ source, reason: "no extension entry" });
       continue;
     }
-    load.push({ source, dir, entries });
+    load.push({ source, dir, entries, resources });
   }
   return { load, skip };
 }
 
-function findEntries(dir: string, pi: unknown): string[] {
+// pi's collectPackageResources: one validated manifest decides every resource type of the package.
+function findResources(dir: string, pi: unknown): { entries: string[]; resources: LazyPackage["resources"] } {
   const raw = (pi ?? {}) as Record<string, unknown>;
   // Same rule as pi's readPiManifest: a resource field counts as declared, even when empty, only if it is an array of strings.
   const manifest: Record<string, string[]> = {};
-  for (const k of ["extensions", "skills", "prompts", "themes"]) {
-    const v = raw[k];
-    if (Array.isArray(v) && v.every((e) => typeof e === "string")) manifest[k] = v;
+  for (const type of ["extensions", "skills", "prompts", "themes"]) {
+    const v = raw[type];
+    if (Array.isArray(v) && v.every((e) => typeof e === "string")) manifest[type] = v;
   }
+  // pi's hasManifestResourceFields: any declared field suppresses every conventional directory, whatever its type.
   const declared = Object.keys(manifest).length > 0;
+  const resources: LazyPackage["resources"] = { skills: [], prompts: [], themes: [] };
+  for (const type of ["skills", "prompts", "themes"] as const) {
+    const paths = manifest[type];
+    resources[type] = paths
+      ? paths
+          .filter((e) => !e.startsWith("!") && !e.startsWith("-"))
+          .map((e) => resolve(dir, e.replace(/^\+/, "")))
+          .filter((path) => existsSync(path))
+      : !declared && existsSync(join(dir, type))
+        ? [join(dir, type)]
+        : [];
+  }
   const list = manifest.extensions;
   if (Array.isArray(list) && list.length > 0) {
     // shortcut: no .gitignore awareness and no node_modules exclusion inside globs, upgrade if a package relies on either.
@@ -80,10 +95,12 @@ function findEntries(dir: string, pi: unknown): string[] {
     ];
     // `!` entries exclude the paths they match (pi's applyPatterns); `+`/`-` entries are not sources and are dropped.
     const excluded = new Set(list.filter((e) => typeof e === "string" && e.startsWith("!")).flatMap((e) => expand(e.slice(1))));
-    return entries.filter((e) => !excluded.has(e));
+    return { entries: entries.filter((e) => !excluded.has(e)), resources };
   }
-  if (!declared && existsSync(join(dir, "extensions"))) return [...new Set(collect(join(dir, "extensions")))];
-  return [];
+  if (!declared && existsSync(join(dir, "extensions"))) {
+    return { entries: [...new Set(collect(join(dir, "extensions")))], resources };
+  }
+  return { entries: [], resources };
 }
 
 function collect(path: string): string[] {

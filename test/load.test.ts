@@ -13,8 +13,8 @@ cpSync(AGENT, agentCopy, { recursive: true });
 after(() => rmSync(agentCopy, { recursive: true, force: true }));
 
 const LAZY_SETTINGS = {
-  packages: [{ source: "npm:beta", extensions: [] }, "npm:manifest-file"],
-  lazyPackages: ["npm:beta", "npm:manifest-file"],
+  packages: ["npm:manifest-file"],
+  lazyPackages: ["npm:beta", "npm:missing-dir"],
 };
 const ev = { type: "session_start", reason: "startup" };
 const g = globalThis as any;
@@ -75,7 +75,7 @@ test("end to end against the fixture agent dir", async () => {
     g.__lazyCtx = ctx;
     await handlers.session_start[0](ev, ctx);
     assert.deepEqual(g.__lazyLog, ["beta:factory", "beta:start:startup:true"]);
-    assert.deepEqual(notes, [{ message: 'npm:manifest-file: still eager (set "extensions": [])', type: "warning" }]);
+    assert.deepEqual(notes, [{ message: "npm:missing-dir: not installed", type: "warning" }]);
     assert.deepEqual(statuses.at(-1), ["lazy-packages", undefined]);
     assert.equal(handlers.input?.length ?? 0, 0);
   } finally {
