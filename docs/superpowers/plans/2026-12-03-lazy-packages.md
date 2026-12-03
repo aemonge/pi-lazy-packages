@@ -213,6 +213,18 @@ Reason strings: `not a string`, `unsupported source (only npm:)`, `also in packa
 - Task 6: fixture `beta` declares a skill (`"skills": ["./skills"]`); one `plan.test.ts` assertion updated.
 - Task 7: shortcut limit reworded to "inert while the load runs" — pi binds shortcuts after `session_start` resolves (`setupExtensionShortcuts` follows the awaited `session_start` emit).
 
+## Review (2026-12-03, fresh-context reviewer on 6441323..6b49168)
+
+- Spec compliance ✅, code quality ✅ (255 lines).
+- Fixed (4d18f1b): the both-lists guard now also unions the user-level `settings.json` `packages`, because
+  `pi.getSettings()` is the merged view where a project array replaces the global one (37 tests).
+- Pending host: `.gitignore` re-include of the fixture tree (read-only bind mount inside Devbox).
+- Deferred minors (aemonge's call): `!` entries match full paths only (no basename / `+path`/`-path`
+  semantics); no BOM strip on package.json; dead `typeof` guards in plan.ts; the temp-dir copy in
+  test/load.test.ts is no longer needed; the declared-resources test lacks a positive themes entry; the
+  "no default export" test does not assert the remaining package loads; no test for errors raised after a
+  mid-load shutdown; README note on legacy global installs.
+
 ## After the tasks (orchestrator, not a worker)
 
 1. `reviewer` on `git diff main`; `worker` fixes anything Critical/Important.
