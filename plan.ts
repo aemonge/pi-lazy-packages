@@ -63,11 +63,14 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
 }
 
 function findEntries(dir: string, pi: unknown): string[] {
-  const manifest = (pi ?? {}) as Record<string, unknown>;
-  const declared = ["extensions", "skills", "prompts", "themes"].some((k) => {
-    const listed = manifest[k];
-    return Array.isArray(listed) && listed.length > 0;
-  });
+  const raw = (pi ?? {}) as Record<string, unknown>;
+  // Same rule as pi's readPiManifest: a resource field counts as declared, even when empty, only if it is an array of strings.
+  const manifest: Record<string, string[]> = {};
+  for (const k of ["extensions", "skills", "prompts", "themes"]) {
+    const v = raw[k];
+    if (Array.isArray(v) && v.every((e) => typeof e === "string")) manifest[k] = v;
+  }
+  const declared = Object.keys(manifest).length > 0;
   const list = manifest.extensions;
   if (Array.isArray(list) && list.length > 0) {
     // shortcut: no .gitignore awareness and no node_modules exclusion inside globs, upgrade if a package relies on either.

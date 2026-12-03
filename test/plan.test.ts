@@ -120,3 +120,11 @@ test("entry discovery matches pi's resource loader", () => {
     expected,
   );
 });
+
+test("pi.extensions: [] is declared, so the conventional extensions dir is not used", () => {
+  const source = "npm:empty-extensions-dir";
+  assert.deepEqual(resolveLazyPlan({ packages: [{ source, extensions: [] }], lazyPackages: [source] }, AGENT), {
+    load: [],
+    skip: [{ source, reason: "no extension entry" }],
+  });
+});
