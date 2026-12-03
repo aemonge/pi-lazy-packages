@@ -162,7 +162,46 @@ Never rejects. Types `ExtensionAPI`, `SessionStartEvent`, `ExtensionContext` fro
 
 ---
 
+## Addendum (2026-12-03, aemonge): disjoint lists, native resources, loaded notification
+
+Decision: `packages` stays as-is (string form) and `lazyPackages` is the loader's only requirement. The two
+lists are **disjoint**: a lazy package is not declared in `packages`, so pi imports nothing from it; pi still
+keeps it installed because `~/.pi/agent/npm/package.json` lists it (never `pi remove` a lazy package). The
+loader restores the package's non-extension resources natively through `resources_discover`, which pi fires
+right after `session_start`. The object form is no longer used. Rulings carried into these tasks: `!` entries are
+exclusion globs (Task 1), declared-resource and directory-discovery fidelity (Tasks 1b/1c), tests copy the
+fixture tree to a temp dir (Tasks 2/3), end-to-end test is `.js`-only (Task 3).
+
+### Task 5: `plan.ts` — disjoint lists and native resources
+
+**Files:** Modify `plan.ts`, `test/plan.test.ts`; fixtures under `test/fixtures/agent/npm/node_modules/` (`git add -f`).
+
+**Interfaces:** Produces `LazyPackage = { source; dir; entries: string[]; resources: { skills: string[]; prompts: string[]; themes: string[] } }`.
+Reason strings: `not a string`, `unsupported source (only npm:)`, `also in packages (remove it there or here)`, `already listed`, `not installed`, `no extension entry`.
+
+- [ ] Tests first: (a) `lazyPackages: ["npm:beta"]` with `packages: []` → loads (the old `not in packages` test is replaced); (b) same source in both lists (string or object form) → skipped `also in packages (remove it there or here)`; (c) fixture `with-resources` (`pi.skills: ["./skills"]`, `pi.prompts: ["./prompts/review.md"]`, `pi.themes: ["!./themes/dark.json"]`, files `skills/s/SKILL.md`, `prompts/review.md`, `themes/dark.json`, `themes/light.json`) → `resources.skills = [<root>/skills]`, `prompts = [<root>/prompts/review.md]`, `themes = []` (manifest declares themes, so no conventional fallback); (d) fixture `conventional` gains `skills/c/SKILL.md` → `resources.skills = [<root>/skills]`; (e) `skills-only` (declares `skills`) → `resources.skills` = its declared path, prompts/themes empty.
+- [ ] Implement: drop the `packages` membership requirement; skip when the source appears in `packages` in either form. `resources` follows pi's rule per type: a validated manifest field present → its string entries resolved against the root and kept when they exist (entries starting with `!` or `-` dropped, a leading `+` stripped); when the manifest declares no field at all → the conventional `skills/`, `prompts/`, `themes/` directories that exist; otherwise empty. Watch (a)–(e) fail, then pass.
+- [ ] `npm run typecheck && npm test` → 33 tests, 0 fail. Commit `feat: lazy packages live outside packages and keep their native resources`.
+
+### Task 6: `index.ts` + `load.ts` — `resources_discover` and the loaded notification
+
+**Files:** Modify `index.ts`, `load.ts`, `test/load.test.ts`, `test/loading.test.ts`; fixture `beta` gains `"skills": ["./skills"]` and `skills/b/SKILL.md`.
+
+- [ ] Tests first: `test/load.test.ts` — after `session_start`, the `resources_discover` handler returns `{ skillPaths: [<beta copy>/skills], promptPaths: [], themePaths: [] }`; with no `lazyPackages` it returns empty arrays; the end-to-end notes become `[{ 'npm:manifest-file: still eager (set "extensions": [])', warning }, { 'lazy packages loaded: beta', info }]`. `test/loading.test.ts` — "loaded notification after the last entry": notes end with `{ message: 'lazy packages loaded: alpha, beta', type: 'info' }`; empty plan → no notification; shutdown mid-load → no notification.
+- [ ] Implement: `index.ts` keeps the plan from `session_start` in a closure and registers `pi.on("resources_discover", () => ({ skillPaths, promptPaths, themePaths }))` from `plan.load` (flattened, deduped; empty arrays when nothing is planned). `load.ts` ends with `notify(`lazy packages loaded: ${names.join(", ")}`, "info")` after the last entry, only when at least one package was planned and not shut down.
+- [ ] `npm run typecheck && npm test` → 36 tests, 0 fail; smoke command exit 0. Commit `feat: hand lazy packages' skills, prompts and themes to pi and announce the load`.
+
+### Task 7: docs
+
+**Files:** Modify `README.md`, `.gitignore`, the spec's Configuration / How it works / Non-goals / Verification sections, this plan's checkboxes.
+
+- [ ] README: Config (two disjoint lists, the five-line example), Known limits (CLI flags and keyboard shortcuts of lazy packages do not exist until `/reload`; tools/commands/errors are attributed to `pi-lazy-packages`; `pi config`/`pi update` do not see lazy packages, keep them installed; POSIX only; loader stays `.ts`), Verify (spec commands; pty on the host).
+- [ ] `.gitignore`: append `!test/fixtures/agent/npm/node_modules/` after `node_modules/`; prove with `git check-ignore -v test/fixtures/agent/npm/node_modules/alpha/index.ts` (no match).
+- [ ] Spec: Configuration shows the disjoint lists; How it works step 2 reads `lazyPackages` only, step 2b hands resources to pi via `resources_discover`; Non-goals gain the shortcut limit; Verification adds the RPC `get_commands` check for a lazy package's skill. Commit `docs: lazy packages as a disjoint list with native resources`.
+
+---
+
 ## After the tasks (orchestrator, not a worker)
 
 1. `reviewer` on `git diff main`; `worker` fixes anything Critical/Important.
-2. Verification in Devbox: `npm run typecheck && npm test`, the smoke command, then — after aemonge approves the exact `~/.pi/agent/settings.json` diff (object form for `npm:pi-lens`, `npm:pi-transcript-ui`, `npm:pi-subagents`; `lazyPackages` with those three; the loader installed via `pi install /home/aemonge/projects/pi-lazy-packages`) — the `PI_TIMING=1` eager list. aemonge runs `python3 scripts/pty-probe.py` on the host and the live-session checks; output is pasted into the final report. Spec status → `implemented`.
+2. Verification in Devbox: `npm run typecheck && npm test`, the smoke command, then — after aemonge approves the exact `~/.pi/agent/settings.json` diff (one line: the loader path appended to `packages`; aemonge's `packages`/`lazyPackages` lists are already live) — the `PI_TIMING=1` eager list, plus an RPC run against the real config: `get_commands` lists a lazy package's skill, a turn-1 prompt gated then calling `lens_diagnostics` and `subagent`, the `lazy packages loaded` notification, no `extension_error`. aemonge runs `python3 scripts/pty-probe.py` on the host and the live-session checks; output is pasted into the final report. Spec status → `implemented`.
