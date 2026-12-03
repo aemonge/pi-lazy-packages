@@ -1,6 +1,7 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveLazyPlan } from "./plan.ts";
+import type { LazyPlan } from "./plan.ts";
 import { loadLazy } from "./load.ts";
 
 /**
@@ -10,9 +11,17 @@ import { loadLazy } from "./load.ts";
 export default function (pi: ExtensionAPI): void {
   let ready: Promise<void> | undefined;
   let shutdown = false;
+  let plan: LazyPlan = { load: [], skip: [] };
+  // Lazy packages are not declared in `packages`, so pi would never see their skills, prompts and themes: hand them over here.
+  pi.on("resources_discover", () => ({
+    skillPaths: [...new Set(plan.load.flatMap((p) => p.resources.skills))],
+    promptPaths: [...new Set(plan.load.flatMap((p) => p.resources.prompts))],
+    themePaths: [...new Set(plan.load.flatMap((p) => p.resources.themes))],
+  }));
   pi.on("session_start", (ev, ctx) => {
     // Settings are read once per runtime: /reload rebuilds the runtime and runs this again.
-    ready = loadLazy(pi, resolveLazyPlan(pi.getSettings(), getAgentDir()), ev, ctx, () => shutdown);
+    plan = resolveLazyPlan(pi.getSettings(), getAgentDir());
+    ready = loadLazy(pi, plan, ev, ctx, () => shutdown);
     return ready;
   });
   pi.on("before_agent_start", async () => {

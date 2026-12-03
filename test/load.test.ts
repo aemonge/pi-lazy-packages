@@ -17,6 +17,7 @@ const LAZY_SETTINGS = {
   lazyPackages: ["npm:beta", "npm:missing-dir"],
 };
 const ev = { type: "session_start", reason: "startup" };
+const discoverEv = { type: "resources_discover", cwd: agentCopy, reason: "startup" };
 const g = globalThis as any;
 
 type Handler = (ev: unknown, ctx: unknown) => unknown;
@@ -75,13 +76,43 @@ test("end to end against the fixture agent dir", async () => {
     g.__lazyCtx = ctx;
     await handlers.session_start[0](ev, ctx);
     assert.deepEqual(g.__lazyLog, ["beta:factory", "beta:start:startup:true"]);
-    assert.deepEqual(notes, [{ message: "npm:missing-dir: not installed", type: "warning" }]);
+    assert.deepEqual(notes, [
+      { message: "npm:missing-dir: not installed", type: "warning" },
+      { message: "lazy packages loaded: beta", type: "info" },
+    ]);
     assert.deepEqual(statuses.at(-1), ["lazy-packages", undefined]);
     assert.equal(handlers.input?.length ?? 0, 0);
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;
   }
+});
+
+test("resources_discover hands the planned packages' skills to pi", async () => {
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    const { handlers, ctx } = wire(LAZY_SETTINGS);
+    g.__lazyLog = [];
+    await handlers.session_start[0](ev, ctx);
+    assert.deepEqual(await handlers.resources_discover[0](discoverEv, ctx), {
+      skillPaths: [join(agentCopy, "npm/node_modules/beta/skills")],
+      promptPaths: [],
+      themePaths: [],
+    });
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+  }
+});
+
+test("resources_discover returns empty arrays before session_start and without lazyPackages", async () => {
+  const empty = { skillPaths: [], promptPaths: [], themePaths: [] };
+  const lazy = wire(LAZY_SETTINGS);
+  assert.deepEqual(await lazy.handlers.resources_discover[0](discoverEv, lazy.ctx), empty);
+  const none = wire({});
+  await none.handlers.session_start[0](ev, none.ctx);
+  assert.deepEqual(await none.handlers.resources_discover[0](discoverEv, none.ctx), empty);
 });
 
 test("session_shutdown before start loads nothing", async () => {

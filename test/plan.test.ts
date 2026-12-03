@@ -15,7 +15,7 @@ test("absent or empty lazyPackages → empty plan", () => {
 
 test("a lazy package is not declared in packages: it resolves straight from npm/node_modules", () => {
   assert.deepEqual(resolveLazyPlan({ packages: [], lazyPackages: ["npm:beta"] }, AGENT), {
-    load: [{ source: "npm:beta", dir: dir("beta"), entries: [dir("beta/index.js")], resources: NO_RESOURCES }],
+    load: [{ source: "npm:beta", dir: dir("beta"), entries: [dir("beta/index.js")], resources: { skills: [dir("beta/skills")], prompts: [], themes: [] } }],
     skip: [],
   });
 });

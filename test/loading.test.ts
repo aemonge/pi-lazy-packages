@@ -38,17 +38,20 @@ function fakePi() {
 function fakeCtx() {
   const statuses: [string, string | undefined][] = [];
   const notes: { message: string; type: string | undefined }[] = [];
+  const calls: unknown[] = [];
   const ctx = {
     ui: {
       setStatus(key: string, text: string | undefined) {
+        calls.push([key, text]);
         statuses.push([key, text]);
       },
       notify(message: string, type?: string) {
+        calls.push({ message, type });
         notes.push({ message, type });
       },
     },
   };
-  return { ctx: ctx as unknown as ExtensionContext, statuses, notes };
+  return { ctx: ctx as unknown as ExtensionContext, statuses, notes, calls };
 }
 
 const pkg = (source: string, entries: string[]): LazyPackage => ({ source, dir: "", entries, resources: { skills: [], prompts: [], themes: [] } });
@@ -97,10 +100,22 @@ test("import failure is reported and loading continues", async () => {
   g.__lazyLog = [];
   g.__lazyCtx = ctx;
   await loadLazy(pi, { load: [pkg("npm:x", [join(FIXTURES, "nope/index.ts"), alphaEntry])], skip: [] }, ev, ctx);
-  assert.equal(notes.length, 1);
+  assert.equal(notes.length, 2);
   assert.equal(notes[0].type, "error");
   assert.ok(notes[0].message.includes("nope/index.ts"));
   assert.ok(g.__lazyLog.includes("alpha:factory"));
+  assert.deepEqual(notes[1], { message: "lazy packages loaded: x", type: "info" });
+});
+
+test("loaded notification after the last entry", async () => {
+  const { pi } = fakePi();
+  const { ctx, notes, calls } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  await loadLazy(pi, { load: [pkg("npm:alpha", [alphaEntry]), pkg("npm:beta", [betaEntry])], skip: [] }, ev, ctx);
+  const loaded = { message: "lazy packages loaded: alpha, beta", type: "info" };
+  assert.deepEqual(notes, [loaded]);
+  assert.deepEqual(calls.at(-1), loaded);
 });
 
 test("factory throw is reported and loading continues", async () => {
@@ -109,9 +124,10 @@ test("factory throw is reported and loading continues", async () => {
   g.__lazyLog = [];
   g.__lazyCtx = ctx;
   await loadLazy(pi, { load: [pkg("npm:throws", [join(FIXTURES, "throws/index.ts")]), pkg("npm:alpha", [alphaEntry])], skip: [] }, ev, ctx);
-  assert.equal(notes.length, 1);
+  assert.equal(notes.length, 2);
   assert.equal(notes[0].type, "error");
   assert.ok(notes[0].message.includes("boom"));
+  assert.deepEqual(notes[1], { message: "lazy packages loaded: throws, alpha", type: "info" });
   assert.ok(g.__lazyLog.includes("alpha:factory"));
 });
 
@@ -121,9 +137,10 @@ test("replayed handler throw is reported, not fatal", async () => {
   g.__lazyLog = [];
   g.__lazyCtx = ctx;
   await loadLazy(pi, { load: [pkg("npm:badstart", [join(FIXTURES, "badstart/index.ts")]), pkg("npm:alpha", [alphaEntry])], skip: [] }, ev, ctx);
-  assert.equal(notes.length, 1);
+  assert.equal(notes.length, 2);
   assert.equal(notes[0].type, "error");
   assert.ok(notes[0].message.includes("late boom"));
+  assert.deepEqual(notes[1], { message: "lazy packages loaded: badstart, alpha", type: "info" });
   assert.ok(g.__lazyLog.includes("alpha:factory"));
 });
 
@@ -131,9 +148,10 @@ test("no default export", async () => {
   const { pi } = fakePi();
   const { ctx, notes } = fakeCtx();
   await loadLazy(pi, { load: [pkg("npm:noexport", [join(FIXTURES, "noexport/index.ts")])], skip: [] }, ev, ctx);
-  assert.equal(notes.length, 1);
+  assert.equal(notes.length, 2);
   assert.equal(notes[0].type, "error");
   assert.ok(notes[0].message.includes("no default export"));
+  assert.deepEqual(notes[1], { message: "lazy packages loaded: noexport", type: "info" });
 });
 
 test("shutdown mid-load stops silently", async () => {

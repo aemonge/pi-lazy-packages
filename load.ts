@@ -10,7 +10,7 @@ export async function loadLazy(
   ctx: ExtensionContext,
   isShutdown: () => boolean = () => false,
 ): Promise<void> {
-  const notify = (text: string, type: "warning" | "error") => {
+  const notify = (text: string, type: "warning" | "error" | "info") => {
     if (!isShutdown()) ctx.ui.notify(text, type);
   };
   for (const { source, reason } of plan.skip) notify(`${source}: ${reason}`, "warning");
@@ -45,6 +45,8 @@ export async function loadLazy(
   } finally {
     ctx.ui.setStatus("lazy-packages", undefined);
   }
+  // Info, and only once something was planned: the load is routine, and an empty plan must stay silent.
+  notify(`lazy packages loaded: ${names.join(", ")}`, "info");
 }
 
 function lateApi(pi: ExtensionAPI, deferred: ExtensionHandler<SessionStartEvent>[]): ExtensionAPI {
