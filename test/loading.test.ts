@@ -1,0 +1,149 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { loadLazy } from "../load.ts";
+import type { LazyPackage } from "../plan.ts";
+
+const AGENT = join(import.meta.dirname, "fixtures/agent/npm/node_modules");
+const FIXTURES = join(import.meta.dirname, "fixtures/lazy");
+// ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING: Node will not type-strip .ts under node_modules (production goes through jiti), so alpha is loaded from a copy.
+const tmp = mkdtempSync(join(tmpdir(), "pi-lazy-"));
+cpSync(join(AGENT, "alpha"), join(tmp, "alpha"), { recursive: true });
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+const alphaEntry = join(tmp, "alpha/index.ts");
+const betaEntry = join(AGENT, "beta/index.js");
+const ev = { type: "session_start", reason: "startup" } as const;
+const g = globalThis as any;
+
+function fakePi() {
+  const handlers: Record<string, unknown[]> = {};
+  const tools: string[] = [];
+  const pi = {
+    on(event: string, handler: unknown) {
+      handlers[event] ||= [];
+      handlers[event].push(handler);
+      return () => {};
+    },
+    registerTool(tool: { name: string }) {
+      tools.push(tool.name);
+    },
+  };
+  return { pi: pi as unknown as ExtensionAPI, handlers, tools };
+}
+
+function fakeCtx() {
+  const statuses: [string, string | undefined][] = [];
+  const notes: { message: string; type: string | undefined }[] = [];
+  const ctx = {
+    ui: {
+      setStatus(key: string, text: string | undefined) {
+        statuses.push([key, text]);
+      },
+      notify(message: string, type?: string) {
+        notes.push({ message, type });
+      },
+    },
+  };
+  return { ctx: ctx as unknown as ExtensionContext, statuses, notes };
+}
+
+const pkg = (source: string, entries: string[]): LazyPackage => ({ source, dir: "", entries });
+
+test("empty plan makes no UI calls", async () => {
+  const { pi } = fakePi();
+  const { ctx, statuses, notes } = fakeCtx();
+  await loadLazy(pi, { load: [], skip: [] }, ev, ctx);
+  assert.deepEqual(statuses, []);
+  assert.deepEqual(notes, []);
+});
+
+test("skips are warned before anything loads", async () => {
+  const { pi } = fakePi();
+  const { ctx, notes } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  const plan = { load: [pkg("npm:alpha", [alphaEntry])], skip: [{ source: "npm:x", reason: "no extension entry" }] };
+  await loadLazy(pi, plan, ev, ctx);
+  assert.deepEqual(notes[0], { message: "npm:x: no extension entry", type: "warning" });
+  assert.ok(g.__lazyLog.includes("alpha:factory"));
+});
+
+test("loads in order and replays session_start with the loader's event and ctx", async () => {
+  const { pi } = fakePi();
+  const { ctx, statuses } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  await loadLazy(pi, { load: [pkg("npm:alpha", [alphaEntry]), pkg("npm:beta", [betaEntry])], skip: [] }, ev, ctx);
+  assert.deepEqual(g.__lazyLog, ["alpha:factory", "alpha:start:startup:true", "beta:factory", "beta:start:startup:true"]);
+  assert.deepEqual(statuses, [["lazy-packages", "loading alpha, beta…"], ["lazy-packages", undefined]]);
+});
+
+test("non-session_start handlers register directly on pi", async () => {
+  const { pi, handlers, tools } = fakePi();
+  const { ctx } = fakeCtx();
+  g.__lazyLog = [];
+  await loadLazy(pi, { load: [pkg("npm:alpha", [alphaEntry])], skip: [] }, ev, ctx);
+  assert.equal(handlers.input.length, 1);
+  assert.ok(tools.includes("alpha_tool"));
+});
+
+test("import failure is reported and loading continues", async () => {
+  const { pi } = fakePi();
+  const { ctx, notes } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  await loadLazy(pi, { load: [pkg("npm:x", [join(FIXTURES, "nope/index.ts"), alphaEntry])], skip: [] }, ev, ctx);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].type, "error");
+  assert.ok(notes[0].message.includes("nope/index.ts"));
+  assert.ok(g.__lazyLog.includes("alpha:factory"));
+});
+
+test("factory throw is reported and loading continues", async () => {
+  const { pi } = fakePi();
+  const { ctx, notes } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  await loadLazy(pi, { load: [pkg("npm:throws", [join(FIXTURES, "throws/index.ts")]), pkg("npm:alpha", [alphaEntry])], skip: [] }, ev, ctx);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].type, "error");
+  assert.ok(notes[0].message.includes("boom"));
+  assert.ok(g.__lazyLog.includes("alpha:factory"));
+});
+
+test("replayed handler throw is reported, not fatal", async () => {
+  const { pi } = fakePi();
+  const { ctx, notes } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  await loadLazy(pi, { load: [pkg("npm:badstart", [join(FIXTURES, "badstart/index.ts")]), pkg("npm:alpha", [alphaEntry])], skip: [] }, ev, ctx);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].type, "error");
+  assert.ok(notes[0].message.includes("late boom"));
+  assert.ok(g.__lazyLog.includes("alpha:factory"));
+});
+
+test("no default export", async () => {
+  const { pi } = fakePi();
+  const { ctx, notes } = fakeCtx();
+  await loadLazy(pi, { load: [pkg("npm:noexport", [join(FIXTURES, "noexport/index.ts")])], skip: [] }, ev, ctx);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].type, "error");
+  assert.ok(notes[0].message.includes("no default export"));
+});
+
+test("shutdown mid-load stops silently", async () => {
+  const { pi } = fakePi();
+  const { ctx, statuses, notes } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  const isShutdown = () => g.__lazyLog.includes("alpha:factory");
+  await loadLazy(pi, { load: [pkg("npm:alpha", [alphaEntry]), pkg("npm:beta", [betaEntry])], skip: [] }, ev, ctx, isShutdown);
+  assert.ok(!g.__lazyLog.includes("beta:factory"));
+  assert.deepEqual(notes, []);
+  assert.deepEqual(statuses.at(-1), ["lazy-packages", undefined]);
+});
