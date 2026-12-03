@@ -54,4 +54,4 @@ Design: `docs/superpowers/specs/2026-12-03-lazy-packages-design.md`.
     PI_TIMING=1 pi --mode rpc --no-session </dev/null 2>&1 | grep -A40 'Startup Timings: extensions'
 
 - Live session: footer shows `loading …` then clears, the toast appears, no `pi-lazy-packages` warning; a prompt typed before the load ends waits and its first turn can call the lazy tools; `pi-lens` skills still listed.
-- `python3 scripts/pty-probe.py` on the host (Devbox has no `/dev/ptmx`); first render compared with the lazyPackages-empty baseline.
+- Render time: `createAgentSessionRuntime` in that `PI_TIMING=1` block is the proxy for first render (1174 ms with the loader vs 1815–2400 ms all-eager on 2026-12-03); the prompt is on screen within a few hundred ms of it, before the `lazy packages loaded` toast.

@@ -151,9 +151,8 @@ From `~/projects/pi-lazy-packages`:
 npm run typecheck && npm test
 # eager list must not contain the lazy packages and must contain pi-lazy-packages:
 PI_TIMING=1 pi --mode rpc --no-session </dev/null 2>&1 | grep -A40 'Startup Timings: extensions'
-# first render ≤ 1.5 s with the three heavy packages lazy (baseline today ≈ 3 s); run on the host,
-# Devbox has no /dev/ptmx:
-python3 scripts/pty-probe.py
+# render-time proxy: createAgentSessionRuntime ≤ 1.5 s (1174 ms measured 2026-12-03 with 15 lazy packages,
+# vs 1815–2400 ms all-eager the same morning). The Python pty probe was dropped at aemonge's request.
 ```
 
 Plus, against the real config: RPC `{"type":"get_commands"}` lists a lazy package's skill (e.g. a pi-lens skill).
