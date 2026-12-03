@@ -28,6 +28,13 @@ test("a source also declared in packages (string form) is skipped", () => {
   });
 });
 
+test("a global eager package hidden by a project packages array is still skipped", () => {
+  assert.deepEqual(resolveLazyPlan({ packages: ["npm:manifest-file"], lazyPackages: ["npm:alpha", "npm:beta"] }, AGENT), {
+    load: [{ source: "npm:beta", dir: dir("beta"), entries: [dir("beta/index.js")], resources: { skills: [dir("beta/skills")], prompts: [], themes: [] } }],
+    skip: [{ source: "npm:alpha", reason: ALSO_IN_PACKAGES }],
+  });
+});
+
 test("other packages in packages do not interfere: the manifest file entry loads", () => {
   const source = "npm:manifest-file";
   assert.deepEqual(resolveLazyPlan({ packages: ["npm:alpha"], lazyPackages: [source] }, AGENT), {
@@ -63,9 +70,9 @@ test("scoped name and @version suffix resolve to the package dir", () => {
 });
 
 test("listed twice loads once", () => {
-  const source = "npm:alpha";
+  const source = "npm:manifest-file";
   assert.deepEqual(resolveLazyPlan({ packages: [], lazyPackages: [source, source] }, AGENT), {
-    load: [{ source, dir: dir("alpha"), entries: [dir("alpha/index.ts")], resources: NO_RESOURCES }],
+    load: [{ source, dir: dir("manifest-file"), entries: [dir("manifest-file/index.ts")], resources: NO_RESOURCES }],
     skip: [{ source, reason: "already listed" }],
   });
 });

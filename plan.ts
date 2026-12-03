@@ -15,6 +15,15 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
   const skip: LazySkip[] = [];
   if (!Array.isArray(settings.lazyPackages)) return { load, skip };
 
+  // pi loads global and project packages, while getSettings() shows only the merged view where a project array replaces the global one.
+  let globalPackages: unknown;
+  try {
+    globalPackages = (JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8")) as { packages?: unknown } | null)?.packages;
+  } catch {
+    // unreadable or invalid: only the merged view is available
+  }
+  const eager = [settings.packages, globalPackages].flatMap((list) => (Array.isArray(list) ? list : []) as unknown[]);
+
   const seen = new Set<string>();
   for (const value of settings.lazyPackages) {
     if (typeof value !== "string") {
@@ -29,11 +38,9 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
     seen.add(source);
 
     // The lists are disjoint: a package pi imports eagerly must not be imported again here.
-    const alsoEager =
-      Array.isArray(settings.packages) &&
-      (settings.packages as unknown[]).some((p) =>
-        typeof p === "string" ? p === source : (p as { source?: unknown } | null)?.source === source,
-      );
+    const alsoEager = eager.some((p) =>
+      typeof p === "string" ? p === source : (p as { source?: unknown } | null)?.source === source,
+    );
     if (alsoEager) {
       skip.push({ source, reason: "also in packages (remove it there or here)" });
       continue;
