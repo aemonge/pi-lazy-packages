@@ -44,7 +44,7 @@ Status: in progress
 - Produces (not exported, module-private in `load.ts`): `readTimings(agentDir: string): Record<string, number>`, `rank(p: LazyPackage): number` closed over the timings, `writeTimings(agentDir: string, timings: Record<string, number>): void`; the file path is `join(agentDir, "pi-lazy-packages-timings.json")` with `agentDir = getAgentDir()` (import from `@earendil-works/pi-coding-agent`, as `index.ts` does).
 - `loadLazy`'s signature does not change.
 
-- [ ] **Step 1: Write the five failing tests** (fixture note found by the worker: the fixture agent's `settings.json` declares `packages: ["npm:alpha"]`, so alpha listed in `lazyPackages` is skipped as "also in packages" — after the `cpSync`, write `{"packages":[]}` to `join(agentCopy, "settings.json")` with a why-comment; plan.test.ts reads `AGENT`, not the copy, so it is unaffected. Second blocker, found by the worker: Node refuses to type-strip the fixture's `.ts` alpha under `node_modules` (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING) — after the copy, `renameSync` the copy's alpha to `join(agentCopy, "alpha")` and `symlinkSync` it back into `npm/node_modules/alpha`; Node realpaths before that check, so the fixture stays the single source of truth. In `test/loading.test.ts`, after its copy: `process.env.PI_CODING_AGENT_DIR = tmp` and a `beforeEach` that removes `join(tmp, "pi-lazy-packages-timings.json")`.) Each new test starts with `rmSync(timingsFile, { force: true })` and ends, in `finally`, by removing it again; `timingsFile = join(agentCopy, "pi-lazy-packages-timings.json")`, `factories = () => g.__lazyLog.filter((m: string) => m.endsWith(":factory"))`, `settings = (lazyPackages: string[]) => ({ packages: [], lazyPackages })`)
+- [x] **Step 1: Write the five failing tests** (fixture note found by the worker: the fixture agent's `settings.json` declares `packages: ["npm:alpha"]`, so alpha listed in `lazyPackages` is skipped as "also in packages" — after the `cpSync`, write `{"packages":[]}` to `join(agentCopy, "settings.json")` with a why-comment; plan.test.ts reads `AGENT`, not the copy, so it is unaffected. Second blocker, found by the worker: Node refuses to type-strip the fixture's `.ts` alpha under `node_modules` (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING) — after the copy, `renameSync` the copy's alpha to `join(agentCopy, "alpha")` and `symlinkSync` it back into `npm/node_modules/alpha`; Node realpaths before that check, so the fixture stays the single source of truth. In `test/loading.test.ts`, after its copy: `process.env.PI_CODING_AGENT_DIR = tmp` and a `beforeEach` that removes `join(tmp, "pi-lazy-packages-timings.json")`.) Each new test starts with `rmSync(timingsFile, { force: true })` and ends, in `finally`, by removing it again; `timingsFile = join(agentCopy, "pi-lazy-packages-timings.json")`, `factories = () => g.__lazyLog.filter((m: string) => m.endsWith(":factory"))`, `settings = (lazyPackages: string[]) => ({ packages: [], lazyPackages })`)
 
 ```ts
 test("loads fastest first by the previous launch's timings", async () => { /* env pattern */
@@ -88,12 +88,12 @@ test("an unwritable timings path neither breaks the load nor the toast", async (
 });
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `npm test`
 Expected (recorded 2026-12-04): `tests 42 / pass 38 / fail 4` — tests 1, 2, 4 fail on listed order (`actual: ['beta:factory']`-style or alpha before beta), test 3 on `ENOENT`; test 5 already passes (nothing reads the path yet).
 
-- [ ] **Step 3: Implement in `load.ts`**
+- [x] **Step 3: Implement in `load.ts`**
 
 - `readTimings(agentDir)`: `try { JSON.parse(readFileSync(join(agentDir, "pi-lazy-packages-timings.json"), "utf8")) } catch { {} }`; keep only entries whose value is `typeof v === "number" && Number.isFinite(v)`.
 - `writeTimings(agentDir, timings)`: `try { writeFileSync(path, JSON.stringify(timings)) } catch { /* a read-only home is a valid setup: the next launch just uses the listed order */ }`.
@@ -102,16 +102,16 @@ Expected (recorded 2026-12-04): `tests 42 / pass 38 / fail 4` — tests 1, 2, 4 
 - After the `try/finally` that clears the status: `writeTimings(getAgentDir(), measured)`, then the existing toast.
 - Imports: `mkdirSync` is not needed; add `readFileSync`, `writeFileSync` from `node:fs`, `join` from `node:path`, `getAgentDir` from the SDK, `performance` from the global.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `npm run typecheck && npm test`
 Expected: `tsc` exit 0; `tests 42`, `pass 42`, `fail 0`.
 
-- [ ] **Step 5: Amend the base spec and mark the addendum implemented**
+- [x] **Step 5: Amend the base spec and mark the addendum implemented**
 
 `docs/superpowers/specs/2026-12-03-lazy-packages-design.md`: How-it-works step 1 gains "fastest first by the previous launch's timings (first launch: listed order)"; Known limits gains "the order comes from `~/.pi/agent/pi-lazy-packages-timings.json`; a package that stalls once is demoted for the next launch only". `2026-12-04-fastest-first-design.md`: `Status: implemented 2026-12-04` for the loader part (README part stays open until Task 3).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add load.ts test/load.test.ts test/loading.test.ts docs/superpowers
