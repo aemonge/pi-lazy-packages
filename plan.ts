@@ -3,9 +3,11 @@ import { join, resolve } from "node:path";
 
 export type LazyPackage = {
   source: string;
+  name: string; // the bare npm name: a ranged source's @version suffix is not part of it
   dir: string;
   entries: string[];
   resources: { skills: string[]; prompts: string[]; themes: string[] };
+  version?: string; // only when the installed manifest declares a string version
 };
 export type LazySkip = { source: string; reason: string };
 export type LazyPlan = { load: LazyPackage[]; skip: LazySkip[] };
@@ -52,8 +54,9 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
 
     const name = source.slice(4);
     const at = name.lastIndexOf("@");
-    const dir = join(agentDir, "npm", "node_modules", at > 0 ? name.slice(0, at) : name);
-    let pkg: { pi?: unknown } | null;
+    const pkgName = at > 0 ? name.slice(0, at) : name;
+    const dir = join(agentDir, "npm", "node_modules", pkgName);
+    let pkg: { pi?: unknown; version?: unknown } | null;
     try {
       pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
     } catch {
@@ -65,7 +68,7 @@ export function resolveLazyPlan(settings: { packages?: unknown; lazyPackages?: u
       skip.push({ source, reason: "no extension entry" });
       continue;
     }
-    load.push({ source, dir, entries, resources });
+    load.push({ source, name: pkgName, dir, entries, resources, ...(typeof pkg?.version === "string" ? { version: pkg.version } : {}) });
   }
   return { load, skip };
 }

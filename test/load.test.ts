@@ -191,7 +191,65 @@ test("writes one timing per loaded package", async () => {
     await handlers.session_start[0](ev, ctx);
     const timings = JSON.parse(readFileSync(timingsFile, "utf8"));
     assert.deepEqual(Object.keys(timings), ["npm:beta"]);
-    assert.ok(Number.isFinite(timings["npm:beta"]) && timings["npm:beta"] >= 0);
+    assert.ok(Number.isFinite(timings["npm:beta"].ms) && timings["npm:beta"].ms >= 0);
+    assert.equal(timings["npm:beta"].version, "1.0.0");
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("a bare number in the timings file is read as ms without version", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    writeFileSync(timingsFile, JSON.stringify({ "npm:beta": 5, "npm:gamma": 7 }));
+    const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.ok(!notes.some((n) => n.message.startsWith("updated")));
+    const after = JSON.parse(readFileSync(timingsFile, "utf8"));
+    assert.equal(after["npm:beta"].version, "1.0.0");
+    assert.deepEqual(after["npm:gamma"], { ms: 7 }); // kept, inert, upgraded to the new shape
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("toasts when a package's version changed since the last launch", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    writeFileSync(timingsFile, JSON.stringify({ "npm:beta": { ms: 5, version: "0.9.0" } }));
+    const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.ok(notes.some((n) => n.type === "info" && n.message === "updated since last launch: beta 0.9.0 → 1.0.0"));
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("no updated toast when the version is unchanged", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    writeFileSync(timingsFile, JSON.stringify({ "npm:beta": { ms: 5, version: "1.0.0" } }));
+    const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.ok(!notes.some((n) => n.message.startsWith("updated")));
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;

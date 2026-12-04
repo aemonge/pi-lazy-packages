@@ -38,7 +38,7 @@ Status: in progress
 - Modify: `plan.ts` (`LazyPackage` type; `load.push`)
 - Modify: `load.ts` (`readTimings` shape, `measured` shape, the toast)
 - Modify: `test/fixtures/agent/npm/node_modules/beta/package.json` (add `"version": "1.0.0"`)
-- Test: `test/plan.test.ts`, `test/load.test.ts`
+- Test: `test/plan.test.ts`, `test/load.test.ts`, `test/loading.test.ts` (one line: its `pkg()` helper gains `name: source.slice(4)` — `name` is required on `LazyPackage`)
 
 **Interfaces:**
 
@@ -58,7 +58,7 @@ test("a bare number in the timings file is read as ms without version", async ()
   assert.ok(!notes.some((n) => n.message.startsWith("updated")));
   const after = JSON.parse(readFileSync(timingsFile, "utf8"));
   assert.equal(after["npm:beta"].version, "1.0.0");
-  assert.equal(after["npm:gamma"], 7);                    // kept, inert, untouched shape
+  assert.deepEqual(after["npm:gamma"], { ms: 7 });           // kept, inert, upgraded to the new shape (the whole file is rewritten in it)
 });
 test("toasts when a package's version changed since the last launch", async () => {
   writeFileSync(timingsFile, JSON.stringify({ "npm:beta": { ms: 5, version: "0.9.0" } }));

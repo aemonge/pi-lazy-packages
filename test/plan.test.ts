@@ -15,7 +15,7 @@ test("absent or empty lazyPackages → empty plan", () => {
 
 test("a lazy package is not declared in packages: it resolves straight from npm/node_modules", () => {
   assert.deepEqual(resolveLazyPlan({ packages: [], lazyPackages: ["npm:beta"] }, AGENT), {
-    load: [{ source: "npm:beta", dir: dir("beta"), entries: [dir("beta/index.js")], resources: { skills: [dir("beta/skills")], prompts: [], themes: [] } }],
+    load: [{ source: "npm:beta", name: "beta", dir: dir("beta"), entries: [dir("beta/index.js")], resources: { skills: [dir("beta/skills")], prompts: [], themes: [] }, version: "1.0.0" }],
     skip: [],
   });
 });
@@ -30,7 +30,7 @@ test("a source also declared in packages (string form) is skipped", () => {
 
 test("a global eager package hidden by a project packages array is still skipped", () => {
   assert.deepEqual(resolveLazyPlan({ packages: ["npm:manifest-file"], lazyPackages: ["npm:alpha", "npm:beta"] }, AGENT), {
-    load: [{ source: "npm:beta", dir: dir("beta"), entries: [dir("beta/index.js")], resources: { skills: [dir("beta/skills")], prompts: [], themes: [] } }],
+    load: [{ source: "npm:beta", name: "beta", dir: dir("beta"), entries: [dir("beta/index.js")], resources: { skills: [dir("beta/skills")], prompts: [], themes: [] }, version: "1.0.0" }],
     skip: [{ source: "npm:alpha", reason: ALSO_IN_PACKAGES }],
   });
 });
@@ -38,7 +38,7 @@ test("a global eager package hidden by a project packages array is still skipped
 test("other packages in packages do not interfere: the manifest file entry loads", () => {
   const source = "npm:manifest-file";
   assert.deepEqual(resolveLazyPlan({ packages: ["npm:alpha"], lazyPackages: [source] }, AGENT), {
-    load: [{ source, dir: dir("manifest-file"), entries: [dir("manifest-file/index.ts")], resources: NO_RESOURCES }],
+    load: [{ source, name: "manifest-file", dir: dir("manifest-file"), entries: [dir("manifest-file/index.ts")], resources: NO_RESOURCES }],
     skip: [],
   });
 });
@@ -72,7 +72,7 @@ test("scoped name and @version suffix resolve to the package dir", () => {
 test("listed twice loads once", () => {
   const source = "npm:manifest-file";
   assert.deepEqual(resolveLazyPlan({ packages: [], lazyPackages: [source, source] }, AGENT), {
-    load: [{ source, dir: dir("manifest-file"), entries: [dir("manifest-file/index.ts")], resources: NO_RESOURCES }],
+    load: [{ source, name: "manifest-file", dir: dir("manifest-file"), entries: [dir("manifest-file/index.ts")], resources: NO_RESOURCES }],
     skip: [{ source, reason: "already listed" }],
   });
 });
@@ -120,7 +120,7 @@ test("entry discovery matches pi's resource loader", () => {
 test("a directory lists one level deep; subdirectories are only resolved, like pi", () => {
   const source = "npm:nested-no-index";
   assert.deepEqual(resolveLazyPlan({ packages: [], lazyPackages: [source] }, AGENT), {
-    load: [{ source, dir: dir("nested-no-index"), entries: [dir("nested-no-index/ext/keep.ts")], resources: NO_RESOURCES }],
+    load: [{ source, name: "nested-no-index", dir: dir("nested-no-index"), entries: [dir("nested-no-index/ext/keep.ts")], resources: NO_RESOURCES }],
     skip: [],
   });
 });

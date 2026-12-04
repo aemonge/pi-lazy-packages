@@ -58,7 +58,7 @@ function fakeCtx() {
   return { ctx: ctx as unknown as ExtensionContext, statuses, notes, calls };
 }
 
-const pkg = (source: string, entries: string[]): LazyPackage => ({ source, dir: "", entries, resources: { skills: [], prompts: [], themes: [] } });
+const pkg = (source: string, entries: string[]): LazyPackage => ({ source, name: source.slice(4), dir: "", entries, resources: { skills: [], prompts: [], themes: [] } });
 
 test("empty plan makes no UI calls", async () => {
   const { pi } = fakePi();
