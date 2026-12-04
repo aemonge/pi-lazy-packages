@@ -3,6 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveLazyPlan } from "./plan.ts";
 import type { LazyPlan } from "./plan.ts";
 import { loadLazy } from "./load.ts";
+import { updateLazy } from "./update.ts";
 
 /**
  * Must stay a .ts file: pi's jiti transpiles it and rewrites its import() to jiti's importer (a .js loader would import natively and fail on .ts entries).
@@ -30,4 +31,21 @@ export default function (pi: ExtensionAPI): void {
   pi.on("session_shutdown", () => {
     shutdown = true;
   });
+  // /lazy-update is `pi update` for the lazy list (docs/superpowers/specs/2026-12-04-lazy-update-design.md); nothing else ever installs.
+  pi.registerCommand("lazy-update", {
+    description: "Update the lazy packages with npm (name@latest), then /reload",
+    handler: async (_args, ctx) => {
+      try {
+        ctx.ui.notify(await updateLazy(plan.load, getAgentDir(), undefined, npmCommand(pi)), "info");
+      } catch (e) {
+        ctx.ui.notify(`lazy-update: ${e instanceof Error ? e.message : String(e)}`, "error");
+      }
+    },
+  });
 }
+
+// pi's getNpmCommand: a configured wrapper is used verbatim; otherwise npm from PATH.
+const npmCommand = (pi: ExtensionAPI): string[] => {
+  const configured = pi.getSettings().npmCommand;
+  return configured && configured.length > 0 ? configured : ["npm"];
+};

@@ -31,6 +31,7 @@ function wire(settings: unknown) {
   const handlers: Record<string, Handler[]> = {};
   const statuses: [string, string | undefined][] = [];
   const notes: { message: string; type: string | undefined }[] = [];
+  const commands: { name: string; handler: unknown }[] = [];
   const ctx = {
     ui: {
       setStatus(key: string, text: string | undefined) {
@@ -49,9 +50,12 @@ function wire(settings: unknown) {
     },
     getSettings: () => settings,
     registerTool() {},
+    registerCommand(name: string, options: { handler: unknown }) {
+      commands.push({ name, ...options });
+    },
   };
   entry(pi as unknown as ExtensionAPI);
-  return { pi: pi as unknown as ExtensionAPI, handlers, ctx: ctx as unknown as ExtensionContext, statuses, notes };
+  return { pi: pi as unknown as ExtensionAPI, handlers, ctx: ctx as unknown as ExtensionContext, statuses, notes, commands };
 }
 
 test("entry exports an extension factory", () => {
@@ -62,6 +66,12 @@ test("loader entry stays .ts", () => {
   // pi's jiti rewrites import() only inside modules it transpiles; a .js loader would import natively and fail on .ts entries.
   const extensions: string[] = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")).pi.extensions;
   assert.ok(extensions.length > 0 && extensions.every((extension) => extension.endsWith(".ts")));
+});
+
+test("registers /lazy-update", () => {
+  // Never invoked here: the real handler spawns npm.
+  const { commands } = wire(LAZY_SETTINGS);
+  assert.ok(commands.some((c) => c.name === "lazy-update" && typeof c.handler === "function"));
 });
 
 test("without lazyPackages the hooks are a no-op", async () => {

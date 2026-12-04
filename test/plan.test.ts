@@ -66,6 +66,7 @@ test("scoped name and @version suffix resolve to the package dir", () => {
     AGENT,
   );
   assert.deepEqual(plan.load.map((p) => p.dir), [dir("@scope/pkg"), dir("plain")]);
+  assert.deepEqual(plan.load.map((p) => p.name), ["@scope/pkg", "plain"]);
   assert.deepEqual(plan.skip, []);
 });
 
