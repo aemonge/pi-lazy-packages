@@ -4,6 +4,7 @@ import { resolveLazyPlan } from "./plan.ts";
 import type { LazyPlan } from "./plan.ts";
 import { loadLazy } from "./load.ts";
 import { updateLazy } from "./update.ts";
+import { checkUpdates } from "./check.ts";
 
 /**
  * Must stay a .ts file: pi's jiti transpiles it and rewrites its import() to jiti's importer (a .js loader would import natively and fail on .ts entries).
@@ -23,6 +24,13 @@ export default function (pi: ExtensionAPI): void {
     // Settings are read once per runtime: /reload rebuilds the runtime and runs this again.
     plan = resolveLazyPlan(pi.getSettings(), getAgentDir());
     ready = loadLazy(pi, plan, ev, ctx, () => shutdown);
+    // Not returned, so the gate never waits for the registry; a failed check is swallowed.
+    ready
+      .then(() => checkUpdates(plan.load))
+      .then((available) => {
+        if (available.length > 0 && !shutdown) ctx.ui.notify(`updates available: ${available.join(", ")} — /lazy-update`, "info");
+      })
+      .catch(() => {});
     return ready;
   });
   pi.on("before_agent_start", async () => {

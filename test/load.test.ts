@@ -24,6 +24,13 @@ const LAZY_SETTINGS = {
 const ev = { type: "session_start", reason: "startup" };
 const discoverEv = { type: "resources_discover", cwd: agentCopy, reason: "startup" };
 const g = globalThis as any;
+// The registry check runs after every load below: this stub keeps the file off the network (ok: false → no toast); the real fetch comes back in after().
+const realFetch = g.fetch;
+const quietFetch = async () => ({ ok: false });
+g.fetch = quietFetch;
+after(() => {
+  g.fetch = realFetch;
+});
 
 type Handler = (ev: unknown, ctx: unknown) => unknown;
 
@@ -264,6 +271,28 @@ test("no updated toast when the version is unchanged", async () => {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;
     rmSync(timingsFile, { force: true });
+  }
+});
+
+test("offers available updates once the load is done", async () => {
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  g.fetch = async () => ({ ok: true, json: async () => ({ version: "9.9.9" }) });
+  try {
+    const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx); // resolves before the toast: session_start never waits for the registry
+    assert.ok(!notes.some((n) => n.message.startsWith("updates available")));
+    const deadline = Date.now() + 2000;
+    while (!notes.some((n) => n.message.startsWith("updates available")) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(notes.some((n) => n.type === "info" && n.message === "updates available: beta 1.0.0 → 9.9.9 — /lazy-update"));
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    g.fetch = quietFetch;
   }
 });
 
