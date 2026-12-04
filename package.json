@@ -1,6 +1,6 @@
 {
   "name": "pi-lazy-packages",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Opt-in lazy loading of pi package extensions: the prompt renders first, marked packages load after session_start.",
   "type": "module",
   "main": null,
