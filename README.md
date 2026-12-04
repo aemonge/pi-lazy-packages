@@ -12,12 +12,12 @@ missing.
 |---|---|---|---|
 | First render (`createAgentSessionRuntime`) | 1815–2400 ms | 1174 ms | **566 ms** |
 | A prompt typed while loading | Nothing to type into: the terminal is blank until the render | Waits for the load, then runs with every tool in its first request | Waits for the load, then runs with every tool in its first request |
-| Widgets and status lines while loading | Nothing | The loaded ones are live while the rest still load | The cheap ones are live within milliseconds; `pi-lens` and `pi-subagents` finish last |
-| Packages pi imports eagerly | 19 | 5 | 1 (the loader) |
+| Widgets and status lines while loading | Nothing | The loaded ones are live while the rest still load | The cheap ones are live while the heavy ones are still loading; `pi-lens` and `pi-subagents` finish last |
+| Packages pi imports eagerly | 19 packages | 5 entries (4 packages + the loader) | 1 entry (the loader) |
 
 One machine (aemonge's), pi 1.7.0: the first two columns on 2026-12-03, the last on 2026-12-04. First render is
 the `createAgentSessionRuntime` mark of `PI_TIMING=1`, the render-time proxy. The loader itself costs 4 ms
-eagerly.
+eagerly (measured by aemonge, `docs/demo.tape`).
 
 ![pi-lazy-packages: prompt first, packages a second later](docs/demo.gif)
 
@@ -35,10 +35,11 @@ while the footer says `loading …`, the toast, the gated first turn.
 5. **A prompt typed before the toast waits, then runs with every tool in its first request.** The first agent
    turn is gated on the load. Fastest-first does not shorten that wait — every package still loads before the
    first turn — it fills the screen in instead of leaving it empty.
-6. **Then the two toasts about updates.** After the load, when the registry's `latest` differs from the
-   installed version: `updates available: pi-lens 1.2.3 → 1.2.4 — /lazy-update`. And once, at the first start
-   on a new version — the `/reload` after `/lazy-update`, or the next launch:
-   `updated since last launch: pi-lens 1.2.3 → 1.2.4`.
+6. **The two toasts about updates, in the order they fire.** The one that comes first is
+   `updated since last launch: pi-lens 1.2.3 → 1.2.4` — once, at the first start on a new version (the
+   `/reload` after `/lazy-update`, or the next launch). It is fired at `session_start`, before the first
+   import, so ahead of `lazy packages loaded`. Only after the load, when the registry's `latest` differs from
+   the installed version, does `updates available: pi-lens 1.2.3 → 1.2.4 — /lazy-update` follow.
 
 ## Install
 
@@ -46,10 +47,11 @@ while the footer says `loading …`, the toast, the gated first turn.
 
 ## What is safe to lazy
 
-Everything, on one machine. The config below is aemonge's live list (2026-12-04): every npm package lazy, the
-loader alone eager, 566 ms to the first render. Tools, behaviour, widgets, status lines, skills, prompts and
-themes all work lazy. Skills, prompts and themes are handed to pi natively through `resources_discover`, the
-hook pi fires once the load is done.
+Everything, on one machine. The config below is a real list from the machine the numbers come from
+(2026-12-04): every npm package lazy, the loader alone eager, 566 ms to the first render. The loader is listed
+as `npm:pi-lazy-packages`, the form a reader installs; a checkout can be listed by path instead. Tools,
+behaviour, widgets, status lines, skills, prompts and themes all work lazy. Skills, prompts and themes are
+handed to pi natively through `resources_discover`, the hook pi fires once the load is done.
 
 One caveat: the editor. `pi-vim-editor` and `@aemonge-dev/pi-stardeck` swap in after the first frame, so for a
 moment the default editor is what is under your fingers. Keep the editor eager if half a second of that
@@ -61,7 +63,7 @@ skips them with a warning — keep them in `packages`, where `pi update` handles
 ## Config
 
 `~/.pi/agent/settings.json` — two disjoint lists. `packages` is pi's eager list and keeps the loader;
-`lazyPackages` is the list this extension loads after the prompt. aemonge's file, 2026-12-04:
+`lazyPackages` is the list this extension loads after the prompt. The two lists, 2026-12-04:
 
 ```json
 {
@@ -118,10 +120,10 @@ Two lists, two updaters. Both explicit. Nothing is ever installed behind your ba
 
 - `/lazy-update` runs `npm install <name>@latest … --prefix ~/.pi/agent/npm --legacy-peer-deps --no-audit
   --no-fund` — the call pi makes for `packages`, with the same flags, the same `npmCommand` setting (a
-  configured wrapper such as `["bun", "x", "npm"]` is used verbatim) and the same `PI_OFFLINE` rule
-  (`nothing to update (offline mode: PI_OFFLINE)`). It re-reads the installed versions and toasts
-  `updated: pi-lens 1.2.3 → 1.2.4, … — /reload to apply`, or `nothing to update`; a failing npm is an error
-  toast with the tail of its stderr.
+  configured wrapper such as `["bun", "x", "npm"]` is used verbatim) and the same `PI_OFFLINE` rule as pi's
+  (the toast is this extension's own wording: `nothing to update (offline mode: PI_OFFLINE)`). It re-reads the
+  installed versions and toasts `updated: pi-lens 1.2.3 → 1.2.4, … — /reload to apply`, or `nothing to update`;
+  a failing npm is an error toast with the tail of its stderr.
 - **Never `pi install` a package that is already lazy.** It installs it, then re-adds the source to
   `packages` — eager again. A new lazy package is `pi install npm:<name>` once, then the entry moved from
   `packages` to `lazyPackages`.
@@ -160,8 +162,8 @@ Entry resolution replicates pi's resource loader rule for rule: manifest `pi.ext
   project's measurements.
 - "updates available" compares version strings: a package installed ahead of the `latest` tag (a `@next`) is
   listed too, and `/lazy-update` installs `@latest` over it.
-- Ranged or pinned lazy sources (`npm:name@range`) are not supported — list bare `npm:<name>`
-  (`/lazy-update` installs `@latest` whatever the source says).
+- A range or pin on a lazy source (`npm:name@range`) is silently ignored: the package loads whatever is
+  installed and `/lazy-update` installs `@latest` whatever the source says — list bare `npm:<name>`.
 - A bun/pnpm `npmCommand` wrapper receives npm's flags: `--legacy-peer-deps`, `--no-audit`, `--no-fund` go
   to it verbatim; no bun or pnpm argument variants.
 - CLI flags of lazy packages (`--no-lens`, …) are unknown at startup (`Unknown option`, exit 1): argv is
