@@ -55,7 +55,7 @@ export async function loadLazy(
   } finally {
     ctx.ui.setStatus("lazy-packages", undefined);
   }
-  writeTimings(getAgentDir(), measured);
+  writeTimings(getAgentDir(), { ...timings, ...measured }); // keep other projects' timings — only current sources are looked up
   // Info, and only once something was planned: the load is routine, and an empty plan must stay silent.
   notify(`lazy packages loaded: ${names.join(", ")}`, "info");
 }

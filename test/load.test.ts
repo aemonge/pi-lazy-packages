@@ -159,7 +159,7 @@ test("loads fastest first by the previous launch's timings", async () => {
   }
 });
 
-test("unmeasured packages load last, in listed order", async () => {
+test("an unmeasured package loads after the measured ones", async () => {
   rmSync(timingsFile, { force: true });
   const previous = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agentCopy;
@@ -190,6 +190,24 @@ test("writes one timing per loaded package", async () => {
     const timings = JSON.parse(readFileSync(timingsFile, "utf8"));
     assert.deepEqual(Object.keys(timings), ["npm:beta"]);
     assert.ok(Number.isFinite(timings["npm:beta"]) && timings["npm:beta"] >= 0);
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("keeps the timings of packages outside the current list", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    writeFileSync(timingsFile, JSON.stringify({ "npm:gamma": 7 })); // gamma is in no list: it stands for another project's package
+    const { handlers, ctx } = wire(LAZY_SETTINGS); // beta loads, missing-dir is skipped
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(timingsFile, "utf8"))).sort(), ["npm:beta", "npm:gamma"]);
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;

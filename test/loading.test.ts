@@ -1,6 +1,6 @@
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -167,4 +167,5 @@ test("shutdown mid-load stops silently", async () => {
   assert.ok(!g.__lazyLog.includes("beta:factory"));
   assert.deepEqual(notes, []);
   assert.deepEqual(statuses.at(-1), ["lazy-packages", undefined]);
+  assert.equal(existsSync(join(tmp, "pi-lazy-packages-timings.json")), false);
 });

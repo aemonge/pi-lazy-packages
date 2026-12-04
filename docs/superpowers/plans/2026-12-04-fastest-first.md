@@ -26,7 +26,7 @@ Status: in progress
 - Read-only home or a directory at the timings path → read and write both throw → load still completes, toast still shown (Task 1, test 5).
 - Shutdown mid-load → no file written (by construction: the loop's `return` leaves before the write; not separately tested).
 - `/reload` re-runs `session_start` → reads the file the previous load wrote in the same process → sorted (not separately tested; live check).
-- A package removed from `lazyPackages` → its stale timing disappears on the next write (only this run's packages are written).
+- A package removed from `lazyPackages` → stale keys are kept and inert (only current sources are looked up).
 - `performance.now()` exists in Bun and Node ≥ 22 globals; no import.
 
 ---
