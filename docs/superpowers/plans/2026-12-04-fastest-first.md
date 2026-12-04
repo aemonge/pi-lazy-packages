@@ -24,7 +24,7 @@ Status: in progress
 ## Review Focus
 
 - Read-only home or a directory at the timings path → read and write both throw → load still completes, toast still shown (Task 1, test 5).
-- Shutdown mid-load → no file written (by construction: the loop's `return` leaves before the write; not separately tested).
+- Shutdown mid-load → no file written (pinned: the shutdown test in `test/loading.test.ts` asserts the file does not exist after a cut load).
 - `/reload` re-runs `session_start` → reads the file the previous load wrote in the same process → sorted (not separately tested; live check).
 - A package removed from `lazyPackages` → stale keys are kept and inert (only current sources are looked up).
 - `performance.now()` exists in Bun and Node ≥ 22 globals; no import.
@@ -56,7 +56,7 @@ test("loads fastest first by the previous launch's timings", async () => { /* en
   assert.equal(notes.at(-1)?.message, "lazy packages loaded: beta, alpha");
 });
 
-test("unmeasured packages load last, in listed order", async () => { /* env pattern */
+test("an unmeasured package loads after the measured ones", async () => { /* env pattern */
   writeFileSync(timingsFile, JSON.stringify({ "npm:beta": 900 }));
   // alpha has no timing: even though beta is slow, measured beats unmeasured.
   ... assert.deepEqual(factories(), ["beta:factory", "alpha:factory"]);
@@ -124,7 +124,15 @@ git commit -m "feat: load lazy packages fastest first by the previous launch's t
 
 **Files:** `git diff 6441323..HEAD` is yesterday's; review `git diff main` after Task 1's commit (i.e. the commit above).
 
-- [ ] **Step 1: `reviewer` on the Task 1 commit** — Critical/Important findings go back to a `worker` before hand-off.
+- [x] **Step 1: `reviewer` on the Task 1 commit** — Critical/Important findings go back to a `worker` before hand-off.
+
+---
+
+## Review (2026-12-04, fresh-context reviewer)
+
+- `d901150`: APPROVE. Minors, all fixed in `094d33d`: timings for packages outside the current (per-project) list are kept (`{ ...timings, ...measured }`); the shutdown no-write is pinned by an `existsSync` assert (proven to bite by a throwaway mutation); test title corrected.
+- `094d33d`: APPROVE. Deferred minors (aemonge's call): the merge test pins keys only, not `npm:gamma`'s value (one `assert.equal`); the shutdown test implies the cut through beta's absence instead of asserting `alpha:factory` explicitly.
+- Worker deviations from the plan, all approved: the test copy's `settings.json` is blanked (`packages: ["npm:alpha"]` would skip alpha as "also in packages"); the copy's alpha is moved out of `node_modules` and symlinked back (Node refuses to type-strip `.ts` under `node_modules`; it realpaths first); `test/loading.test.ts` is isolated with `PI_CODING_AGENT_DIR = tmp`.
 
 ---
 
@@ -136,7 +144,7 @@ git commit -m "feat: load lazy packages fastest first by the previous launch's t
 
 **Interfaces:** none.
 
-- [ ] **Step 1: Rewrite `README.md` in the spec's order** — tagline; before/after table (four rows from the spec's README section, with aemonge's numbers; if the transcript-ui spike was reverted, keep 1.17 s and say so); the single gif; **The Load UI** story; what is safe to lazy + Config (order now: listed order only on the first launch, then fastest first — the "put turn-1 tools first" advice becomes "the list is your first-launch order and tiebreak"); How it works with fastest-first and the timings file; Known limits (CLI flags, shortcuts, attribution, `pi config`/`pi update`, POSIX, `.ts` loader, first-launch order); Development (`42 tests`) and Verify (add: launch twice, second toast order; `cat ~/.pi/agent/pi-lazy-packages-timings.json`).
+- [ ] **Step 1: Rewrite `README.md` in the spec's order** — tagline; before/after table (four rows from the spec's README section, with aemonge's numbers; if the transcript-ui spike was reverted, keep 1.17 s and say so); the single gif; **The Load UI** story; what is safe to lazy + Config (order now: listed order only on the first launch, then fastest first — the "put turn-1 tools first" advice becomes "the list is your first-launch order and tiebreak"); **Updating** as its own section right after Config — `pi update` walks only `settings.packages` (`package-manager.js` `update()`), so lazy packages are invisible to it: `npm update --cwd ~/.pi/agent/npm` covers eager and lazy together, `npm install <name>@latest --cwd ~/.pi/agent/npm` for a major, `pi update` stays for the `git:` themes package; How it works with fastest-first and the timings file; Known limits (CLI flags, shortcuts, attribution, POSIX, `.ts` loader, first-launch order — and timings are shared across projects, so a project's first launch may follow another project's measurements); Development (`43 tests`) and Verify (add: launch twice, second toast order; `cat ~/.pi/agent/pi-lazy-packages-timings.json`).
 Voice: the tagline's voice, louder; every number sourced.
 
 - [ ] **Step 2: Verify**

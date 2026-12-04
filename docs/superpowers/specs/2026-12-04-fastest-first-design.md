@@ -37,8 +37,9 @@ Non-goals
   `session_start` handlers), rounded to ms. Failing packages are measured too.
 - **Persist**: `<agentDir>/pi-lazy-packages-timings.json`, `{ "npm:pi-lens": 627, … }`, one key per loaded
   package, written once after the loop with `writeFileSync`, best effort — any failure is ignored (a
-  read-only home is a valid setup). Not written when the load is cut by shutdown (the loop's `return`
-  already leaves before the write). My call: agent-dir root rather than `cache/` — the house convention
+  read-only home is a valid setup). Keys of packages outside the current list are kept (inert — only
+  current sources are looked up) so per-project `lazyPackages` lists keep their order. Not written when
+  the load is cut by shutdown (the loop's `return` already leaves before the write). My call: agent-dir root rather than `cache/` — the house convention
   (`pi-vcc-config.json`, `fancy-footer.json`, …) and no `mkdir`.
 - **Read**: at the top of `loadLazy`, after the empty-plan return: `readFileSync` + `JSON.parse` in a
   `try`; keep only finite numbers; anything else is `{}`.
@@ -72,7 +73,8 @@ table says so. No second recording.
 
 ## Verification
 
-`npm run typecheck && npm test` — 42 tests (37 + 5 below). Live, aemonge: `PI_TIMING=1 pi --mode rpc
+`npm run typecheck && npm test` — 43 tests (37 + 6: five planned, plus "keeps the timings of packages
+outside the current list"). Live, aemonge: `PI_TIMING=1 pi --mode rpc
 --no-session </dev/null 2>&1 | grep createAgentSessionRuntime`; launch pi twice — the second launch's
 toast order differs from the listed order (fast ones first); `~/.pi/agent/pi-lazy-packages-timings.json`
 exists with one number per package.
