@@ -94,7 +94,8 @@ The explicit list stays.
      `package.json` `pi.extensions` if set, else `index.ts` over `index.js`, else the direct `*.ts`/`*.js`
      files in readdir order and subdirectories by the same rule; no `pi.extensions` and no other declared
      resource → the conventional `extensions/` directory by the same rule; else nothing (guard above);
-   - for each entry, in listed order: `await import(absolutePath)`, then `mod.default(latePi)` with the
+   - packages fastest first by the previous launch's timings (first launch: listed order), then for each
+     entry, in listed order: `await import(absolutePath)`, then `mod.default(latePi)` with the
      loader's own `pi` — there is no public per-extension loader API. `latePi` is a `Proxy` over `pi` whose
      `on("session_start", h)` records `h`; after the factory returns, each recorded handler is called with
      the loader's own `(event, ctx)`. The replay is required: pi snapshots handlers before an emission
@@ -182,3 +183,8 @@ no guard warnings; `pi-lens` skills still listed.
 - Notifications: one warning per skipped entry (`<source>: <reason>`), one error per failed import, factory or
   replayed handler, one info note after the last entry (`lazy packages loaded: <names>`); nothing after `session_shutdown`.
 - Loading stays sequential: imports are CPU-bound on one thread; no wall-clock gain measured to justify parallel.
+
+## Known limits (2026-12-04 addendum)
+
+- The load order comes from `~/.pi/agent/pi-lazy-packages-timings.json`.
+- A package that stalls once is demoted for the next launch only.

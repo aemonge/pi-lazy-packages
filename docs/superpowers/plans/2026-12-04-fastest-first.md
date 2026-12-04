@@ -1,0 +1,159 @@
+Status: in progress
+
+# Fastest-first loading + README rewrite Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Load lazy packages fastest-first by the previous launch's measured times, then rewrite the README to lead with the Load UI and a before/after.
+
+**Architecture:** `load.ts` gains three small functions (read, rank/sort, measure+write) around the existing sequential loop; the timings file lives at `<agentDir>/pi-lazy-packages-timings.json`. `plan.ts` and `index.ts` do not change. README is a rewrite in place.
+
+**Tech Stack:** TypeScript, Node ≥ 22.19 native type stripping, `node:test`, no new dependencies.
+
+**Spec:** `docs/superpowers/specs/2026-12-04-fastest-first-design.md` (addendum to `2026-12-03-lazy-packages-design.md`).
+
+## Global Constraints
+
+- ponytail: minimal diff, no abstraction or options nobody asked for; no new dependencies.
+- The loader stays a `.ts` file; POSIX paths only.
+- Without `lazyPackages`: no I/O, no UI call (the empty-plan `return` stays before any file access).
+- Timings: per package `source`, integer ms, last value only — no averaging, no per-entry timing, no status counter.
+- Unmeasured packages load last; listed order is the tiebreak (stable sort).
+- Write is best effort and silent; no write when shutdown cut the load.
+
+## Review Focus
+
+- Read-only home or a directory at the timings path → read and write both throw → load still completes, toast still shown (Task 1, test 5).
+- Shutdown mid-load → no file written (by construction: the loop's `return` leaves before the write; not separately tested).
+- `/reload` re-runs `session_start` → reads the file the previous load wrote in the same process → sorted (not separately tested; live check).
+- A package removed from `lazyPackages` → its stale timing disappears on the next write (only this run's packages are written).
+- `performance.now()` exists in Bun and Node ≥ 22 globals; no import.
+
+---
+
+### Task 1: Fastest-first by last launch's timings
+
+**Files:**
+
+- Modify: `load.ts` (whole `loadLazy` body; three helpers below it)
+- Modify: `test/loading.test.ts` (3 lines of isolation only — it calls `loadLazy` directly and must never touch the real agent dir)
+- Test: `test/load.test.ts` (append five tests; reuse `wire`, `agentCopy`, `g.__lazyLog`, `ev`, `LAZY_SETTINGS`, and the `PI_CODING_AGENT_DIR` try/finally pattern of the end-to-end test)
+
+**Interfaces:**
+
+- Produces (not exported, module-private in `load.ts`): `readTimings(agentDir: string): Record<string, number>`, `rank(p: LazyPackage): number` closed over the timings, `writeTimings(agentDir: string, timings: Record<string, number>): void`; the file path is `join(agentDir, "pi-lazy-packages-timings.json")` with `agentDir = getAgentDir()` (import from `@earendil-works/pi-coding-agent`, as `index.ts` does).
+- `loadLazy`'s signature does not change.
+
+- [ ] **Step 1: Write the five failing tests** (fixture note found by the worker: the fixture agent's `settings.json` declares `packages: ["npm:alpha"]`, so alpha listed in `lazyPackages` is skipped as "also in packages" — after the `cpSync`, write `{"packages":[]}` to `join(agentCopy, "settings.json")` with a why-comment; plan.test.ts reads `AGENT`, not the copy, so it is unaffected. Second blocker, found by the worker: Node refuses to type-strip the fixture's `.ts` alpha under `node_modules` (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING) — after the copy, `renameSync` the copy's alpha to `join(agentCopy, "alpha")` and `symlinkSync` it back into `npm/node_modules/alpha`; Node realpaths before that check, so the fixture stays the single source of truth. In `test/loading.test.ts`, after its copy: `process.env.PI_CODING_AGENT_DIR = tmp` and a `beforeEach` that removes `join(tmp, "pi-lazy-packages-timings.json")`.) Each new test starts with `rmSync(timingsFile, { force: true })` and ends, in `finally`, by removing it again; `timingsFile = join(agentCopy, "pi-lazy-packages-timings.json")`, `factories = () => g.__lazyLog.filter((m: string) => m.endsWith(":factory"))`, `settings = (lazyPackages: string[]) => ({ packages: [], lazyPackages })`)
+
+```ts
+test("loads fastest first by the previous launch's timings", async () => { /* env pattern */
+  writeFileSync(timingsFile, JSON.stringify({ "npm:beta": 5, "npm:alpha": 900 }));
+  const { handlers, ctx, notes } = wire(settings(["npm:alpha", "npm:beta"]));
+  g.__lazyLog = []; g.__lazyCtx = ctx;
+  await handlers.session_start[0](ev, ctx);
+  assert.deepEqual(factories(), ["beta:factory", "alpha:factory"]);
+  assert.equal(notes.at(-1)?.message, "lazy packages loaded: beta, alpha");
+});
+
+test("unmeasured packages load last, in listed order", async () => { /* env pattern */
+  writeFileSync(timingsFile, JSON.stringify({ "npm:beta": 900 }));
+  // alpha has no timing: even though beta is slow, measured beats unmeasured.
+  ... assert.deepEqual(factories(), ["beta:factory", "alpha:factory"]);
+});
+
+test("writes one timing per loaded package", async () => { /* env pattern */
+  const { handlers, ctx } = wire(LAZY_SETTINGS);  // beta loads, missing-dir is skipped
+  g.__lazyLog = []; g.__lazyCtx = ctx;
+  await handlers.session_start[0](ev, ctx);
+  const timings = JSON.parse(readFileSync(timingsFile, "utf8"));
+  assert.deepEqual(Object.keys(timings), ["npm:beta"]);
+  assert.ok(Number.isFinite(timings["npm:beta"]) && timings["npm:beta"] >= 0);
+});
+
+test("a malformed timings file is ignored and replaced", async () => { /* env pattern */
+  writeFileSync(timingsFile, "not json");
+  const { handlers, ctx } = wire(settings(["npm:alpha", "npm:beta"]));
+  ... await handlers.session_start[0](ev, ctx);
+  assert.deepEqual(factories(), ["alpha:factory", "beta:factory"]);  // listed order
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(timingsFile, "utf8"))), ["npm:alpha", "npm:beta"]);
+});
+
+test("an unwritable timings path neither breaks the load nor the toast", async () => { /* env pattern; finally: rmSync(timingsFile, { recursive: true, force: true }) */
+  mkdirSync(timingsFile);  // a directory at the file path: read and write both throw
+  const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
+  ... await handlers.session_start[0](ev, ctx);
+  assert.deepEqual(g.__lazyLog, ["beta:factory", "beta:start:startup:true"]);
+  assert.equal(notes.at(-1)?.message, "lazy packages loaded: beta");
+});
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `npm test`
+Expected (recorded 2026-12-04): `tests 42 / pass 38 / fail 4` — tests 1, 2, 4 fail on listed order (`actual: ['beta:factory']`-style or alpha before beta), test 3 on `ENOENT`; test 5 already passes (nothing reads the path yet).
+
+- [ ] **Step 3: Implement in `load.ts`**
+
+- `readTimings(agentDir)`: `try { JSON.parse(readFileSync(join(agentDir, "pi-lazy-packages-timings.json"), "utf8")) } catch { {} }`; keep only entries whose value is `typeof v === "number" && Number.isFinite(v)`.
+- `writeTimings(agentDir, timings)`: `try { writeFileSync(path, JSON.stringify(timings)) } catch { /* a read-only home is a valid setup: the next launch just uses the listed order */ }`.
+- In `loadLazy`, after the empty-plan return: `const timings = readTimings(getAgentDir())`, `const rank = (p: LazyPackage) => timings[p.source] ?? Number.MAX_SAFE_INTEGER`, `const order = [...plan.load].sort((a, b) => rank(a) - rank(b))`; `names` comes from `order`; the loop iterates `order`.
+- Measure per package: `const t0 = performance.now()` before its entries loop, `measured[source] = Math.round(performance.now() - t0)` after it (inside the package iteration, outside the entries loop and its try/catch, so failures are measured too).
+- After the `try/finally` that clears the status: `writeTimings(getAgentDir(), measured)`, then the existing toast.
+- Imports: `mkdirSync` is not needed; add `readFileSync`, `writeFileSync` from `node:fs`, `join` from `node:path`, `getAgentDir` from the SDK, `performance` from the global.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `npm run typecheck && npm test`
+Expected: `tsc` exit 0; `tests 42`, `pass 42`, `fail 0`.
+
+- [ ] **Step 5: Amend the base spec and mark the addendum implemented**
+
+`docs/superpowers/specs/2026-12-03-lazy-packages-design.md`: How-it-works step 1 gains "fastest first by the previous launch's timings (first launch: listed order)"; Known limits gains "the order comes from `~/.pi/agent/pi-lazy-packages-timings.json`; a package that stalls once is demoted for the next launch only". `2026-12-04-fastest-first-design.md`: `Status: implemented 2026-12-04` for the loader part (README part stays open until Task 3).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add load.ts test/load.test.ts test/loading.test.ts docs/superpowers
+git commit -m "feat: load lazy packages fastest first by the previous launch's timings"
+```
+
+---
+
+### Task 2: Review
+
+**Files:** `git diff 6441323..HEAD` is yesterday's; review `git diff main` after Task 1's commit (i.e. the commit above).
+
+- [ ] **Step 1: `reviewer` on the Task 1 commit** — Critical/Important findings go back to a `worker` before hand-off.
+
+---
+
+### Task 3: README rewrite (after aemonge pastes the post-spike `PI_TIMING` numbers)
+
+**Files:**
+
+- Modify: `README.md` (rewrite in place; keep `docs/demo.gif` as the only recording)
+
+**Interfaces:** none.
+
+- [ ] **Step 1: Rewrite `README.md` in the spec's order** — tagline; before/after table (four rows from the spec's README section, with aemonge's numbers; if the transcript-ui spike was reverted, keep 1.17 s and say so); the single gif; **The Load UI** story; what is safe to lazy + Config (order now: listed order only on the first launch, then fastest first — the "put turn-1 tools first" advice becomes "the list is your first-launch order and tiebreak"); How it works with fastest-first and the timings file; Known limits (CLI flags, shortcuts, attribution, `pi config`/`pi update`, POSIX, `.ts` loader, first-launch order); Development (`42 tests`) and Verify (add: launch twice, second toast order; `cat ~/.pi/agent/pi-lazy-packages-timings.json`).
+Voice: the tagline's voice, louder; every number sourced.
+
+- [ ] **Step 2: Verify**
+
+Run: `grep -n '[0-9]\+ ms\|[0-9]\+ s\b' README.md` → every number traces to a measurement in the specs or aemonge's paste; `npm pack --dry-run 2>&1 | grep README.md` → listed.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add README.md
+git commit -m "docs: README leads with the Load UI and a before/after"
+```
+
+- [ ] **Step 4: Mark the addendum `implemented`** and commit `docs: fastest-first addendum implemented`.
+
+---
+
+## Hand-off (aemonge)
+
+One validation, after Task 3: `PI_TIMING=1 pi --mode rpc --no-session </dev/null 2>&1 | grep createAgentSessionRuntime`; open pi twice — the second toast lists the cheap packages first; `~/.pi/agent/pi-lazy-packages-timings.json` has one number per package; `npm publish` of `0.1.1` is aemonge's call (the npm page still shows yesterday's README).

@@ -1,6 +1,6 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -10,6 +10,11 @@ const AGENT = join(import.meta.dirname, "fixtures/agent");
 // ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING: Node will not type-strip .ts under node_modules (production goes through jiti), so the agent tree is loaded from a copy.
 const agentCopy = mkdtempSync(join(tmpdir(), "pi-lazy-"));
 cpSync(AGENT, agentCopy, { recursive: true });
+// The fixture's global packages: ["npm:alpha"] would make alpha "also in packages" and skipped: the order tests below need it loadable.
+writeFileSync(join(agentCopy, "settings.json"), '{"packages":[]}');
+// ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING: Node will not type-strip the fixture's alpha/index.ts under node_modules, but it realpaths before that check: the copy's alpha moves out and is linked back so the order tests below can load it.
+renameSync(join(agentCopy, "npm", "node_modules", "alpha"), join(agentCopy, "alpha"));
+symlinkSync(join(agentCopy, "alpha"), join(agentCopy, "npm", "node_modules", "alpha"));
 after(() => rmSync(agentCopy, { recursive: true, force: true }));
 
 const LAZY_SETTINGS = {
@@ -128,5 +133,104 @@ test("session_shutdown before start loads nothing", async () => {
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;
+  }
+});
+
+const timingsFile = join(agentCopy, "pi-lazy-packages-timings.json");
+const factories = () => g.__lazyLog.filter((m: string) => m.endsWith(":factory"));
+const settings = (lazyPackages: string[]) => ({ packages: [], lazyPackages });
+
+test("loads fastest first by the previous launch's timings", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    writeFileSync(timingsFile, JSON.stringify({ "npm:beta": 5, "npm:alpha": 900 }));
+    const { handlers, ctx, notes } = wire(settings(["npm:alpha", "npm:beta"]));
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.deepEqual(factories(), ["beta:factory", "alpha:factory"]);
+    assert.equal(notes.at(-1)?.message, "lazy packages loaded: beta, alpha");
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("unmeasured packages load last, in listed order", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    writeFileSync(timingsFile, JSON.stringify({ "npm:beta": 900 }));
+    // alpha has no timing: even though beta is slow, measured beats unmeasured.
+    const { handlers, ctx } = wire(settings(["npm:alpha", "npm:beta"]));
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.deepEqual(factories(), ["beta:factory", "alpha:factory"]);
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("writes one timing per loaded package", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    const { handlers, ctx } = wire(LAZY_SETTINGS); // beta loads, missing-dir is skipped
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    const timings = JSON.parse(readFileSync(timingsFile, "utf8"));
+    assert.deepEqual(Object.keys(timings), ["npm:beta"]);
+    assert.ok(Number.isFinite(timings["npm:beta"]) && timings["npm:beta"] >= 0);
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("a malformed timings file is ignored and replaced", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    writeFileSync(timingsFile, "not json");
+    const { handlers, ctx } = wire(settings(["npm:alpha", "npm:beta"]));
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.deepEqual(factories(), ["alpha:factory", "beta:factory"]); // listed order
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(timingsFile, "utf8"))), ["npm:alpha", "npm:beta"]);
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { force: true });
+  }
+});
+
+test("an unwritable timings path neither breaks the load nor the toast", async () => {
+  rmSync(timingsFile, { force: true });
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentCopy;
+  try {
+    mkdirSync(timingsFile); // a directory at the file path: read and write both throw
+    const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
+    g.__lazyLog = [];
+    g.__lazyCtx = ctx;
+    await handlers.session_start[0](ev, ctx);
+    assert.deepEqual(g.__lazyLog, ["beta:factory", "beta:start:startup:true"]);
+    assert.equal(notes.at(-1)?.message, "lazy packages loaded: beta");
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    rmSync(timingsFile, { recursive: true, force: true });
   }
 });
