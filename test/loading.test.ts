@@ -12,9 +12,10 @@ const FIXTURES = join(import.meta.dirname, "fixtures/lazy");
 // ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING: Node will not type-strip .ts under node_modules (production goes through jiti), so alpha is loaded from a copy.
 const tmp = mkdtempSync(join(tmpdir(), "pi-lazy-"));
 cpSync(join(AGENT, "alpha"), join(tmp, "alpha"), { recursive: true });
-// loadLazy reads and writes <agentDir>/pi-lazy-packages-timings.json and these tests call it directly: keep it in the temp dir, cleared per test, never in the real agent dir.
+// loadLazy reads and writes <agentDir>/cache/pi-lazy-packages/timings.json and these tests call it directly: keep it in the temp dir, cleared per test, never in the real agent dir.
 process.env.PI_CODING_AGENT_DIR = tmp;
-beforeEach(() => rmSync(join(tmp, "pi-lazy-packages-timings.json"), { force: true }));
+const timingsFile = join(tmp, "cache", "pi-lazy-packages", "timings.json");
+beforeEach(() => rmSync(timingsFile, { force: true }));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const alphaEntry = join(tmp, "alpha/index.ts");
@@ -167,5 +168,5 @@ test("shutdown mid-load stops silently", async () => {
   assert.ok(!g.__lazyLog.includes("beta:factory"));
   assert.deepEqual(notes, []);
   assert.deepEqual(statuses.at(-1), ["lazy-packages", undefined]);
-  assert.equal(existsSync(join(tmp, "pi-lazy-packages-timings.json")), false);
+  assert.equal(existsSync(timingsFile), false);
 });

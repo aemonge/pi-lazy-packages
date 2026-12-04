@@ -2,7 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import entry from "../index.ts";
 
@@ -136,7 +136,8 @@ test("session_shutdown before start loads nothing", async () => {
   }
 });
 
-const timingsFile = join(agentCopy, "pi-lazy-packages-timings.json");
+const timingsFile = join(agentCopy, "cache", "pi-lazy-packages", "timings.json");
+mkdirSync(dirname(timingsFile), { recursive: true }); // the seeds below write the file directly, so its parent must exist; the loader creates it itself ("writes one timing per loaded package")
 const factories = () => g.__lazyLog.filter((m: string) => m.endsWith(":factory"));
 const settings = (lazyPackages: string[]) => ({ packages: [], lazyPackages });
 
@@ -180,6 +181,7 @@ test("an unmeasured package loads after the measured ones", async () => {
 
 test("writes one timing per loaded package", async () => {
   rmSync(timingsFile, { force: true });
+  rmSync(join(agentCopy, "cache"), { recursive: true, force: true }); // no cache/ yet: a fresh install must still persist
   const previous = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agentCopy;
   try {
@@ -239,7 +241,7 @@ test("an unwritable timings path neither breaks the load nor the toast", async (
   const previous = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agentCopy;
   try {
-    mkdirSync(timingsFile); // a directory at the file path: read and write both throw
+    mkdirSync(timingsFile, { recursive: true }); // a directory at the file path: read and write both throw
     const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
     g.__lazyLog = [];
     g.__lazyCtx = ctx;

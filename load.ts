@@ -1,7 +1,7 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext, ExtensionHandler, SessionStartEvent } from "@earendil-works/pi-coding-agent";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { LazyPackage, LazyPlan } from "./plan.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -60,9 +60,12 @@ export async function loadLazy(
   notify(`lazy packages loaded: ${names.join(", ")}`, "info");
 }
 
+// Under cache/ like pi's own caches, out of the agent-dir root (aemonge, 2026-12-04).
+const timingsPath = (agentDir: string) => join(agentDir, "cache", "pi-lazy-packages", "timings.json");
+
 function readTimings(agentDir: string): Record<string, number> {
   try {
-    const parsed = JSON.parse(readFileSync(join(agentDir, "pi-lazy-packages-timings.json"), "utf8")) as Record<string, unknown>;
+    const parsed = JSON.parse(readFileSync(timingsPath(agentDir), "utf8")) as Record<string, unknown>;
     return Object.fromEntries(Object.entries(parsed).filter((e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1])));
   } catch {
     return {}; // missing, unreadable or not an object: the listed order
@@ -71,7 +74,9 @@ function readTimings(agentDir: string): Record<string, number> {
 
 function writeTimings(agentDir: string, timings: Record<string, number>): void {
   try {
-    writeFileSync(join(agentDir, "pi-lazy-packages-timings.json"), JSON.stringify(timings));
+    const path = timingsPath(agentDir);
+    mkdirSync(dirname(path), { recursive: true }); // inside the same try: a fresh install has no cache/ yet, and a read-only home fails here as silently as the write
+    writeFileSync(path, JSON.stringify(timings));
   } catch {
     // best effort: a read-only home is a valid setup, the next launch just uses the listed order
   }

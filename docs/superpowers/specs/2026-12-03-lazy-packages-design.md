@@ -186,5 +186,5 @@ no guard warnings; `pi-lens` skills still listed.
 
 ## Known limits (2026-12-04 addendum)
 
-- The load order comes from `~/.pi/agent/pi-lazy-packages-timings.json`.
+- The load order comes from `~/.pi/agent/cache/pi-lazy-packages/timings.json`.
 - A package that stalls once is demoted for the next launch only.
