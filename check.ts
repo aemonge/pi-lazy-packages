@@ -1,3 +1,5 @@
+import { offline } from "./update.ts";
+
 // Read-only registry lookups behind "updates available": nothing is ever installed here, /lazy-update does that.
 const REGISTRY = "https://registry.npmjs.org";
 
@@ -13,6 +15,7 @@ export async function checkUpdates(
   fetchImpl: typeof fetch | undefined = globalThis.fetch,
   timeoutMs = 5000,
 ): Promise<string[]> {
+  if (offline()) return []; // pi's checkForAvailableUpdates: no request under PI_OFFLINE
   if (!fetchImpl) return [];
   const available = await Promise.all(
     packages.map(async ({ name, version }) => {

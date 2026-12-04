@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { updateLazy } from "../update.ts";
 import type { NpmRunner } from "../update.ts";
 
-// A throwaway agent dir with two installed packages: never the real ~/.pi/agent, and npm itself is never spawned (the runner is a fake).
+// A throwaway agent dir with two installed packages: never the real ~/.pi/agent, and npm itself is never spawned (the runner is a fake;
+// the two spawn-path tests start only Node itself, or a binary that does not exist).
 const agentDir = mkdtempSync(join(tmpdir(), "pi-lazy-update-"));
 const npmRoot = join(agentDir, "npm");
 const writeVersion = (name: string, version: string) => {
@@ -64,4 +65,34 @@ test("a failing npm exits with stderr in the error", async () => {
   const stderr = "npm ERR! code E404\nnpm ERR! 404 Not Found - GET https://registry.npmjs.org/nope";
   const run: NpmRunner = async () => ({ code: 1, stderr });
   await assert.rejects(updateLazy([a], agentDir, run), (e: Error) => e.message.includes(stderr));
+});
+
+test("PI_OFFLINE updates nothing and runs nothing", async () => {
+  const { calls, run } = fakeRun();
+  const previous = process.env.PI_OFFLINE;
+  process.env.PI_OFFLINE = "1";
+  try {
+    assert.equal(await updateLazy([a], agentDir, run), "nothing to update (offline mode: PI_OFFLINE)");
+  } finally {
+    if (previous === undefined) delete process.env.PI_OFFLINE;
+    else process.env.PI_OFFLINE = previous;
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("an npmCommand whose first entry is empty is rejected before anything runs", async () => {
+  const { calls, run } = fakeRun();
+  // pi's getNpmCommand message, verbatim.
+  await assert.rejects(updateLazy([a], agentDir, run, ["", "x", "npm"]), (e: Error) => e.message === "Invalid npmCommand: first array entry must be a non-empty command");
+  assert.deepEqual(calls, []);
+});
+
+// The real spawn path, through runNpm: only Node itself, or a binary that does not exist, is started — never npm.
+test("a command that cannot be spawned rejects with Node's ENOENT", async () => {
+  await assert.rejects(updateLazy([a], agentDir, undefined, ["pi-lazy-packages-no-such-binary"]), (e: NodeJS.ErrnoException) => e.code === "ENOENT");
+});
+
+test("a non-zero exit rejects with the stderr tail", async () => {
+  const node = [process.execPath, "-e", "console.error('boom'); process.exit(2)"];
+  await assert.rejects(updateLazy([a], agentDir, undefined, node), (e: Error) => e.message.includes("code 2: boom"));
 });

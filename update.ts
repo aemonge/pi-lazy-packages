@@ -7,6 +7,12 @@ const STDERR_TAIL = 2000;
 
 export type NpmRunner = (command: string[], cwd: string) => Promise<{ code: number; stderr: string }>;
 
+// pi's isOfflineModeEnabled: PI_OFFLINE counts as set when its value is 1, true or yes (case-insensitive); every update check and install is then skipped.
+export const offline = (): boolean => {
+  const value = process.env.PI_OFFLINE?.toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+};
+
 /**
  * `/lazy-update`: pi's own npm call for the lazy list (package-manager.js updateNpmBatch → installNpmBatch → getNpmInstallArgs).
  * The sources are unversioned, so every package is installed as `name@latest`; the installed versions are re-read afterwards
@@ -18,7 +24,10 @@ export async function updateLazy(
   run: NpmRunner = runNpm,
   npmCommand: string[] = ["npm"],
 ): Promise<string> {
+  if (offline()) return "nothing to update (offline mode: PI_OFFLINE)";
   if (packages.length === 0) return "nothing to update";
+  // pi's getNpmCommand: an empty first entry is a configuration error, thrown before anything is spawned.
+  if (!npmCommand[0]) throw new Error("Invalid npmCommand: first array entry must be a non-empty command");
   const npmRoot = join(agentDir, "npm");
   // pi's getNpmInstallArgs: npm writes broken nested package-lock.json paths when --prefix goes through a symlink.
   const installRoot = existsSync(npmRoot) ? realpathSync(npmRoot) : npmRoot;

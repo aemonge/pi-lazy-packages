@@ -45,3 +45,22 @@ test("no fetch available means no check", async () => {
     g.fetch = realFetch;
   }
 });
+
+test("PI_OFFLINE skips the check before any request", async () => {
+  const responses = { [LATEST("a")]: { ok: true, version: "1.1.0" } }; // a newer a exists: only the offline mode hides it
+  const packages = [{ name: "a", version: "1.0.0" }];
+  const previous = process.env.PI_OFFLINE;
+  try {
+    for (const value of ["1", "TRUE"]) { // pi's isOfflineModeEnabled: 1, true or yes, case-insensitive
+      const { urls, fetchImpl } = fakeFetch(responses);
+      process.env.PI_OFFLINE = value;
+      assert.deepEqual(await checkUpdates(packages, fetchImpl), []);
+      assert.deepEqual(urls, []); // not even asked
+    }
+    process.env.PI_OFFLINE = "0"; // any other value is not one of pi's: the check still runs
+    assert.deepEqual(await checkUpdates(packages, fakeFetch(responses).fetchImpl), ["a 1.0.0 → 1.1.0"]);
+  } finally {
+    if (previous === undefined) delete process.env.PI_OFFLINE;
+    else process.env.PI_OFFLINE = previous;
+  }
+});
