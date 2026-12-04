@@ -1,4 +1,4 @@
-Status: in progress
+Status: implemented 2026-12-04
 
 # pi-lazy-packages — updates for lazy packages (design addendum)
 

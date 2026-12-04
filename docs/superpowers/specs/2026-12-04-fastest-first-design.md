@@ -1,4 +1,4 @@
-Status: implemented 2026-12-04 (loader; the README rewrite stays open until Task 3)
+Status: implemented 2026-12-04
 
 # pi-lazy-packages — fastest-first loading (design addendum)
 
@@ -59,9 +59,11 @@ footer `loading …`, cheap packages pop in, toast, a prompt typed early waits a
 3) what is safe to lazy (behaviour and tools yes; editors, footer/deck and the loader no; themes are
 free) and Config; 4) How it works, including fastest-first; 5) Known limits; 6) Development / Verify.
 
-Before/after rows: first render (`createAgentSessionRuntime` proxy: all-eager 1815–2400 ms → the
-post-spike number aemonge supplies), typed while loading (waits blind vs runs with every tool), widgets
-and status while loading (nothing vs the cheap ones live), eager packages (19 vs 5).
+Before/after rows: first render (`createAgentSessionRuntime` proxy, aemonge's machine: 1815–2400 ms
+all-eager → 1174 ms with fifteen lazy → **566 ms** with everything lazy, pasted 2026-12-04; eager packages 19 →
+5 → 1), typed while loading (waits blind vs runs with every tool), widgets and status while loading (nothing
+vs the cheap ones live). Example config: aemonge's live all-lazy list (only the loader and the `git:` themes
+package in `packages`), one caveat — the editor swaps in after the first frame.
 
 Voice: the current tagline's voice, louder; no claim the measurements do not support. Numbers come from
 aemonge's post-spike `PI_TIMING` output; if the transcript-ui spike was reverted, 1.17 s stands and the
