@@ -98,10 +98,7 @@ test("end to end against the fixture agent dir", async () => {
     g.__lazyCtx = ctx;
     await handlers.session_start[0](ev, ctx);
     assert.deepEqual(g.__lazyLog, ["beta:factory", "beta:start:startup:true"]);
-    assert.deepEqual(notes, [
-      { message: "npm:missing-dir: not installed", type: "warning" },
-      { message: "lazy packages loaded: beta", type: "info" },
-    ]);
+    assert.deepEqual(notes, [{ message: "npm:missing-dir: not installed", type: "warning" }]);
     assert.deepEqual(statuses.at(-1), ["lazy-packages", undefined]);
     assert.equal(handlers.input?.length ?? 0, 0);
   } finally {
@@ -164,12 +161,11 @@ test("loads fastest first by the previous launch's timings", async () => {
   process.env.PI_CODING_AGENT_DIR = agentCopy;
   try {
     writeFileSync(timingsFile, JSON.stringify({ "npm:beta": 5, "npm:alpha": 900 }));
-    const { handlers, ctx, notes } = wire(settings(["npm:alpha", "npm:beta"]));
+    const { handlers, ctx } = wire(settings(["npm:alpha", "npm:beta"]));
     g.__lazyLog = [];
     g.__lazyCtx = ctx;
     await handlers.session_start[0](ev, ctx);
     assert.deepEqual(factories(), ["beta:factory", "alpha:factory"]);
-    assert.equal(notes.at(-1)?.message, "lazy packages loaded: beta, alpha");
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;
@@ -333,18 +329,18 @@ test("a malformed timings file is ignored and replaced", async () => {
   }
 });
 
-test("an unwritable timings path neither breaks the load nor the toast", async () => {
+test("an unwritable timings path neither breaks the load nor makes noise", async () => {
   rmSync(timingsFile, { force: true });
   const previous = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agentCopy;
   try {
     mkdirSync(timingsFile, { recursive: true }); // a directory at the file path: read and write both throw
-    const { handlers, ctx, notes } = wire(LAZY_SETTINGS);
+    const { handlers, ctx, notes } = wire(settings(["npm:beta"])); // no skipped package here: a skip warns, and warnings stay loud
     g.__lazyLog = [];
     g.__lazyCtx = ctx;
     await handlers.session_start[0](ev, ctx);
     assert.deepEqual(g.__lazyLog, ["beta:factory", "beta:start:startup:true"]);
-    assert.equal(notes.at(-1)?.message, "lazy packages loaded: beta");
+    assert.deepEqual(notes, []);
   } finally {
     if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previous;

@@ -62,8 +62,6 @@ export async function loadLazy(
     ctx.ui.setStatus("lazy-packages", undefined);
   }
   writeTimings(getAgentDir(), { ...timings, ...measured }); // keep other projects' timings — only current sources are looked up; the whole file comes back in the new shape
-  // Info, and only once something was planned: the load is routine, and an empty plan must stay silent.
-  notify(`lazy packages loaded: ${names.join(", ")}`, "info");
 }
 
 // Under cache/ like pi's own caches, out of the agent-dir root (aemonge, 2026-12-04).

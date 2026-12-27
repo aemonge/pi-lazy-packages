@@ -23,7 +23,7 @@ footer/deck lazy, a setup "What is safe to lazy" no longer advises, so its 566 m
 ![pi-lazy-packages: prompt first, packages a second later](docs/demo.gif)
 
 Recorded 2026-12-03 with fifteen lazy packages, before fastest-first ordering: the prompt first, a prompt typed
-while the footer says `loading …`, the toast, the gated first turn.
+while the footer says `loading …`, the toast (since dropped — a clean load is silent now), the gated first turn.
 
 ## The Load UI
 
@@ -32,14 +32,14 @@ while the footer says `loading …`, the toast, the gated first turn.
 3. **The cheap packages pop in while the heavy ones finish.** The window title, the timestamps, the ponytail,
    the widgets — each appears the moment its package is loaded. `pi-lens` and `pi-subagents` are the slow
    ones; they come last.
-4. **The toast: `lazy packages loaded: <names>`.** The footer goes back to normal.
-5. **A prompt typed before the toast waits, then runs with every tool in its first request.** The first agent
-   turn is gated on the load. Fastest-first does not shorten that wait — every package still loads before the
-   first turn — it fills the screen in instead of leaving it empty.
+4. **The footer goes back to normal. That is all.** A clean load is silent; only failures speak.
+5. **A prompt typed before the footer clears waits, then runs with every tool in its first request.** The first
+   agent turn is gated on the load. Fastest-first does not shorten that wait — every package still loads before
+   the first turn — it fills the screen in instead of leaving it empty.
 6. **The two toasts about updates, in the order they fire.** The one that comes first is
    `updated since last launch: pi-lens 1.2.3 → 1.2.4` — once, at the first start on a new version (the
    `/reload` after `/lazy-update`, or the next launch). It is fired at `session_start`, before the first
-   import, so ahead of `lazy packages loaded`. Only after the load, when the registry's `latest` differs from
+   import, so ahead of the load. Only after the load, when the registry's `latest` differs from
    the installed version, does `updates available: pi-lens 1.2.3 → 1.2.4 — /lazy-update` follow.
 
 ## Install
@@ -202,9 +202,9 @@ addenda beside it (`fastest-first`, `lazy-update`).
 
 Then open a session:
 
-1. The prompt is on screen first, the footer says `loading …`, the cheap packages pop in, the toast follows,
-   and a prompt typed before it waits and runs with every tool.
-2. Launch twice: the second launch's toast lists the cheap packages first.
+1. The prompt is on screen first, the footer says `loading …`, the cheap packages pop in, the footer goes back
+   to normal, no toast, and a prompt typed before the footer clears waits and runs with every tool.
+2. Launch twice: the second launch's footer `loading …` line lists the cheap packages first.
 3. `cat ~/.pi/agent/cache/pi-lazy-packages/timings.json` — one `{ "ms": …, "version": … }` per package.
 4. `/lazy-update` → `updated: <name> <from> → <to> — /reload to apply` (or `nothing to update`) → `/reload`.
 5. The first start on the new version — that `/reload`, or the next launch — shows
