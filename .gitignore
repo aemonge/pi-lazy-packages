@@ -1,3 +1,6 @@
 node_modules/
 *.tsbuildinfo
 !test/fixtures/agent/npm/node_modules/
+.engram/
+graphify-out/*
+!graphify-out/graph.json
