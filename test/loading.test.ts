@@ -89,6 +89,19 @@ test("loads in order and replays session_start with the loader's event and ctx",
   assert.deepEqual(statuses, [["lazy-packages", "loading alpha, beta…"], ["lazy-packages", undefined]]);
 });
 
+test("yields to the event loop between packages", async () => {
+  const tickEntry = join(FIXTURES, "tick/index.ts");
+  // Pre-imported: a cold import yields macrotasks by itself, which would pass this test without the loader's yield.
+  await import(tickEntry);
+  await import(betaEntry);
+  const { pi } = fakePi();
+  const { ctx } = fakeCtx();
+  g.__lazyLog = [];
+  g.__lazyCtx = ctx;
+  await loadLazy(pi, { load: [pkg("npm:tick", [tickEntry]), pkg("npm:beta", [betaEntry])], skip: [] }, ev, ctx);
+  assert.deepEqual(g.__lazyLog, ["tick:factory", "tick:start:startup:true", "tick:immediate", "beta:factory", "beta:start:startup:true"]);
+});
+
 test("non-session_start handlers register directly on pi", async () => {
   const { pi, handlers, tools } = fakePi();
   const { ctx } = fakeCtx();

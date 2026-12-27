@@ -33,6 +33,7 @@ export async function loadLazy(
   ctx.ui.setStatus("lazy-packages", `loading ${names.join(", ")}…`);
   try {
     for (const { source, entries, version } of order) {
+      await new Promise((r) => setImmediate(r)); // one loop turn between packages: stdin drains, so typing echoes while the load runs
       const t0 = performance.now();
       for (const entry of entries) {
         if (isShutdown()) return;
