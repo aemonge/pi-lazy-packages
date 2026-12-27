@@ -1,4 +1,4 @@
-Status: draft
+Status: implemented 2026-12-27
 
 # pi-lazy-packages — quiet on success (design addendum)
 

@@ -1,4 +1,4 @@
-Status: in progress
+Status: implemented 2026-12-27
 
 # Quiet on success Implementation Plan
 
@@ -47,7 +47,7 @@ notification of `2026-12-03-lazy-packages.md`, Task 6).
 
 **Interfaces:** none — `loadLazy`'s signature and return do not change.
 
-- [ ] **Step 1: Write the failing test** — in `test/loading.test.ts`, replace
+- [x] **Step 1: Write the failing test** — in `test/loading.test.ts`, replace
   `test("loaded notification after the last entry", …)` (line 127) with:
 
 ```ts
@@ -57,15 +57,15 @@ test("a clean load is silent: no notification", async () => {
 });
 ```
 
-- [ ] **Step 2: Run it to make sure it fails**
+- [x] **Step 2: Run it to make sure it fails**
 
 Run: `node --test --test-name-pattern='clean load is silent' test/loading.test.ts`
 Expected: FAIL — `notes` holds the `lazy packages loaded` info toast.
 
-- [ ] **Step 3: Delete `load.ts:65-66`** — the comment `// Info, and only once something was planned…`
+- [x] **Step 3: Delete `load.ts:65-66`** — the comment `// Info, and only once something was planned…`
   and the `notify(\`lazy packages loaded: …\`, "info")` line. Nothing else.
 
-- [ ] **Step 4: Update the tests that pinned the toast**
+- [x] **Step 4: Update the tests that pinned the toast**
 
 - `test/loading.test.ts`: in "import failure is reported and loading continues" (line 124), "factory
   throw is reported and loading continues" (147), "replayed handler throw is reported, not fatal" (160)
@@ -78,12 +78,12 @@ Expected: FAIL — `notes` holds the `lazy packages loaded` info toast.
   unwritable timings path neither breaks the load nor makes noise", and replace line 347 with the load's
   completion (`factories()` lists the planned packages) plus `assert.deepEqual(notes, [])`.
 
-- [ ] **Step 5: Run everything**
+- [x] **Step 5: Run everything**
 
 Run: `npm run typecheck && npm test`
-Expected: exit 0, 43 tests pass (one test replaced, none added).
+Expected: exit 0, 63 tests pass (one test replaced, none added).
 
-- [ ] **Step 6: README**, in its own voice (the gif still shows the toast — stay truthful about it)
+- [x] **Step 6: README**, in its own voice (the gif still shows the toast — stay truthful about it)
 
 - Line 26 caption: keep describing the recording and say the toast is since gone (a clean load is
   silent now).
@@ -94,14 +94,14 @@ Expected: exit 0, 43 tests pass (one test replaced, none added).
 - Verify 1: "the toast follows" → "the footer goes back to normal, no toast"; Verify 2: "the second
   launch's toast lists" → "the second launch's footer `loading …` line lists".
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add load.ts test/loading.test.ts test/load.test.ts README.md
 git commit -m "feat: a clean load is silent — drop the loaded toast"
 ```
 
-- [ ] **Step 8: Mark the addendum and this plan `implemented 2026-12-27`** and commit
+- [x] **Step 8: Mark the addendum and this plan `implemented 2026-12-27`** and commit
   `docs: quiet-loaded addendum implemented`.
 
 ---
