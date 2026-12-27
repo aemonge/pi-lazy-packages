@@ -97,8 +97,8 @@ skips them with a warning — keep them in `packages`, where `pi update` handles
 }
 ```
 
-- `packages` — imported by pi before the first frame. The loader stays here, last (aemonge's own entry
-  names the checkout, `../../projects/pi-lazy-packages`). The three editor packages stay here too (see
+- `packages` — imported by pi before the first frame. The loader stays here, last (a checkout can be listed by path
+  instead). The three editor packages stay here too (see
   What is safe to lazy). The themes package as well: the loader skips `git:` sources with `unsupported source
   (only npm:)`, and `pi update` handles git packages only from `packages`.
 - `lazyPackages` — bare `npm:<name>` sources, loaded from `~/.pi/agent/npm/node_modules/<name>`. Order:
