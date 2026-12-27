@@ -17,7 +17,8 @@ missing.
 
 One machine (aemonge's), pi 1.7.0: the first two columns on 2026-12-03, the last on 2026-12-04. First render is
 the `createAgentSessionRuntime` mark of `PI_TIMING=1`, the render-time proxy. The loader itself costs 4 ms
-eagerly (measured by aemonge, `docs/demo.tape`).
+eagerly (measured by aemonge, `docs/demo.tape`). The last column was measured with the editors and the
+footer/deck lazy, a setup "What is safe to lazy" no longer advises, so its 566 ms is not reachable as advised.
 
 ![pi-lazy-packages: prompt first, packages a second later](docs/demo.gif)
 
@@ -47,15 +48,15 @@ while the footer says `loading …`, the toast, the gated first turn.
 
 ## What is safe to lazy
 
-Everything, on one machine. The config below is a real list from the machine the numbers come from
-(2026-12-04): every npm package lazy, the loader alone eager, 566 ms to the first render. The loader is listed
-as `npm:pi-lazy-packages`, the form a reader installs; a checkout can be listed by path instead. Tools,
-behaviour, widgets, status lines, skills, prompts and themes all work lazy. Skills, prompts and themes are
-handed to pi natively through `resources_discover`, the hook pi fires once the load is done.
+Everything but the editor packages, on one machine. The config below is a real list from the machine the
+numbers come from (2026-12-27): every npm package lazy but the loader, the editors and the footer/deck.
+The loader is listed as `npm:pi-lazy-packages`, the form a reader installs; a checkout can be listed by path
+instead. Tools, behaviour, widgets, status lines, skills, prompts and themes all work lazy. Skills, prompts
+and themes are handed to pi natively through `resources_discover`, the hook pi fires once the load is done.
 
-One caveat: the editor. `pi-vim-editor` and `@aemonge-dev/pi-stardeck` swap in after the first frame, so for a
-moment the default editor is what is under your fingers. Keep the editor eager if half a second of that
-bothers you; it costs one eager package.
+The editors and the footer/deck — `pi-autopair`, `pi-vim-editor`, `@aemonge-dev/pi-stardeck` — stay eager:
+they replace the editor component after the first frame, right as you start typing, and pi's swap keeps the
+text, not the cursor or the mode.
 
 What cannot be lazy: the loader itself (it has to be there to load the rest) and `git:` sources (the loader
 skips them with a warning — keep them in `packages`, where `pi update` handles them).
@@ -63,17 +64,18 @@ skips them with a warning — keep them in `packages`, where `pi update` handles
 ## Config
 
 `~/.pi/agent/settings.json` — two disjoint lists. `packages` is pi's eager list and keeps the loader;
-`lazyPackages` is the list this extension loads after the prompt. The two lists, 2026-12-04:
+`lazyPackages` is the list this extension loads after the prompt. The two lists, 2026-12-27:
 
 ```json
 {
   "packages": [
     "git:https://github.com/hasit/pi-community-themes",
+    "npm:pi-autopair",
+    "npm:pi-vim-editor",
+    "npm:@aemonge-dev/pi-stardeck",
     "npm:pi-lazy-packages"
   ],
   "lazyPackages": [
-    "npm:pi-vim-editor",
-    "npm:@aemonge-dev/pi-stardeck",
     "npm:pi-color-preview",
     "npm:pi-transcript-ui",
     "npm:graphify-pi",
@@ -96,9 +98,9 @@ skips them with a warning — keep them in `packages`, where `pi update` handles
 ```
 
 - `packages` — imported by pi before the first frame. The loader stays here, last (aemonge's own entry
-  names the checkout, `../../projects/pi-lazy-packages`). The themes package stays here too: the loader
-  skips `git:` sources with `unsupported source (only npm:)`, and `pi update` handles git packages only
-  from `packages`.
+  names the checkout, `../../projects/pi-lazy-packages`). The three editor packages stay here too (see
+  What is safe to lazy). The themes package as well: the loader skips `git:` sources with `unsupported source
+  (only npm:)`, and `pi update` handles git packages only from `packages`.
 - `lazyPackages` — bare `npm:<name>` sources, loaded from `~/.pi/agent/npm/node_modules/<name>`. Order:
   listed order on the first launch; from then on fastest first, by the previous launch's timings (unmeasured
   last, listed order as the tiebreak). The list is your first-launch order and nothing more.
@@ -115,7 +117,7 @@ Two lists, two updaters. Both explicit. Nothing is ever installed behind your ba
 
 | List | Updater | What it runs |
 |---|---|---|
-| `packages` | `pi update` | pi's own update: walks `packages` only — here the loader and the `git:` themes package |
+| `packages` | `pi update` | pi's own update: walks `packages` only — here the loader, the three editor packages and the `git:` themes package |
 | `lazyPackages` | `/lazy-update` | pi's own npm call for the lazy list; `/reload` to apply |
 
 - `/lazy-update` runs `npm install <name>@latest … --prefix ~/.pi/agent/npm --legacy-peer-deps --no-audit
@@ -138,7 +140,8 @@ Two lists, two updaters. Both explicit. Nothing is ever installed behind your ba
    first** — by the previous launch's timings, unmeasured last, listed order as the tiebreak. For each
    package its extension entries are imported in order and its `session_start` handlers are **replayed**
    with the loader's own event and ctx (pi snapshots handlers before an emission, so the late ones would
-   never fire otherwise). Each package is timed; the timings land in
+   never fire otherwise). Between packages the loader yields one event-loop turn, so what you type keeps
+   echoing while it loads. Each package is timed; the timings land in
    `~/.pi/agent/cache/pi-lazy-packages/timings.json` as `{ "ms": 627, "version": "1.2.3" }` per package —
    written once after the load, best effort (a read-only home just keeps the listed order). Last value only,
    no averaging: a package that stalls once is demoted for the next launch only. Skills, prompts and themes
@@ -170,6 +173,9 @@ Entry resolution replicates pi's resource loader rule for rule: manifest `pi.ext
   parsed before `session_start`. Config-file equivalents still work.
 - Keyboard shortcuts of lazy packages are inert while the load runs; they are bound right after
   `session_start` resolves.
+- The load yields between packages, not inside one: each package is still a single synchronous stall, the
+  longest being the slowest package in the list (about half a second for `pi-lens`). Nothing can split a
+  package from the outside — its factory needs the main thread.
 - Their tools, commands and errors are attributed to `pi-lazy-packages` in `/tools` and error lines.
 - `pi config` and `pi update` do not see `lazyPackages`: `pi update` walks `packages` only (`/lazy-update`
   is its counterpart); edit the lazy list in `settings.json` yourself.
@@ -180,7 +186,7 @@ Entry resolution replicates pi's resource loader rule for rule: manifest `pi.ext
 
     npm install      # devDependencies only
     npm run typecheck
-    npm test         # 62 tests, node:test, Node >= 22.19 native type stripping
+    npm test         # 63 tests, node:test, Node >= 22.19 native type stripping
 
 Design, spike results and rulings: `docs/superpowers/specs/2026-12-03-lazy-packages-design.md` and the two
 addenda beside it (`fastest-first`, `lazy-update`).
